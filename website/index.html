@@ -238,6 +238,8 @@ main > [data-8b-section] { overflow-x: clip; }
   #inventory .inv-head { grid-template-columns: 1fr; gap: 16px; padding-left: calc(var(--space-1) + 12px); }
   #inventory .inv-row { grid-template-columns: 1fr; gap: 6px; padding: 18px 0 20px 12px; }
 }
+#inventory .inv-hero-img { grid-column: 1 / -1; margin: 0 0 4svh; }
+#inventory .inv-hero-img img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
 #inventory .inv-cta { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: -12px; font-size: 14px; }
 @media (max-width: 760px) {
   #inventory .inv-cta { grid-column: 1; margin-top: 0; gap: 10px 20px; }
@@ -686,6 +688,7 @@ if (matchMedia('(prefers-reduced-motion: no-preference)').matches && CSS.support
     <h1 class="m-text-3" id="inventory-title">Every business in an area, tile by tile.</h1>
     <p class="m-text">Google answers one search with about a hundred places and then stops. This app splits the area into a grid and asks again, cell by cell, until the map you drew is empty. What you keep is one CSV.</p>
     <div class="inv-cta"><a class="m-btn" href="#team"><span class="m-btn__label">Download free</span><span class="m-btn__dot" aria-hidden="true"></span></a><a class="m-link" href="#offices">See the four windows</a></div>
+    <figure class="inv-hero-img"><img src="https://raw.githubusercontent.com/userisaziz/google-maps-leads-scraper/main/assets/screen-scrape.jpg" width="1500" height="1000" decoding="async" alt="The New Scrape window: a dashed circle over a map of Dubai filled with a grid of blue cells, a keyword panel on the left, and a dark plate reading 569 tile searches and an estimate of 1,138 to 5,690 leads"></figure>
   </div>
   <ul class="inv-list" data-8b-items=":scope > li" data-8b-fixed="8">
     <li class="inv-item" style="--inventory-shift: .18"><span class="rule"></span><div class="inv-row"><h3 class="m-text-8">The area, split into tiles</h3><p class="m-text">A 2.5 km radius at the Standard strategy is a 6 × 6 grid of 0.78 km cells: 36 of them, each the width of the search viewport.</p></div></li>

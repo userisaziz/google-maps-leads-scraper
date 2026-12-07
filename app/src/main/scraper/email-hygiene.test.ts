@@ -31,7 +31,7 @@ describe("dedupeValidEmails: tracking tokens", () => {
 describe("dedupeValidEmails: unchanged behaviour", () => {
   it("still lowercases, drops www from the domain, and removes duplicates", () => {
     expect(
-      dedupeValidEmails(["Info@WWW.Shop.example", "info@shop.example", "info@shop.example"]),
+      dedupeValidEmails(["Info@WWW.Shop.example", "info@shop.example", "info@shop.example"])
     ).toEqual(["info@shop.example"]);
   });
 

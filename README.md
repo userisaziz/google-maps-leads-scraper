@@ -54,6 +54,8 @@ Get the latest build from the [Releases page](https://github.com/userisaziz/goog
 
 Releases up to v2.3.0 are named `MapReach-…`, the app's old name. Newer builds are named `GoogleMapsLeadsScraper-…`. It is the same app.
 
+Each release also publishes a checksum file per platform (`SHA256SUMS-win.txt`, `SHA256SUMS-mac.txt`, `SHA256SUMS-linux.txt`). Put it in the same folder as the download and run `shasum -a 256 -c SHA256SUMS-mac.txt` on macOS or Linux (on Windows, `certutil -hashfile <file> SHA256` and compare by eye). A mismatch means the file is not the one published, so don't install it.
+
 **Updating.** Windows and Linux update in the background. On macOS the builds are not code-signed, and macOS refuses to install an unsigned update, so **Settings → Check for Updates** tells you a new version exists and opens its download page: download it and replace the app. Your jobs and leads are kept, because they live in `~/.gmaps-scraper/`, not in the app.
 
 **The first launch shows a security warning.** The builds are not code-signed, so macOS and Windows warn you. This is normal for open-source apps and takes one extra click to get past: see [Installation troubleshooting](docs/INSTALL-TROUBLESHOOTING.md). On a Mac that says the app is *damaged*, drag it to Applications and double-click `Fix Damaged App.command` in the disk image.
@@ -158,7 +160,12 @@ Everything is stored in `~/.gmaps-scraper` on your computer. The app sends reque
 | **Agents** | `@modelcontextprotocol/sdk` |
 | **Testing and lint** | Vitest, ESLint, Prettier, `tsc` typecheck |
 
-There is also a browserless Rust version of the engine in [`rust/mapreach`](rust/mapreach): the same tile planner, checkpoint and block handling, with Google searched over plain HTTP using a Chrome TLS fingerprint. It is a library and CLI, not a desktop app. See [the rewrite plan](docs/RUST_REWRITE_PLAN.md).
+There is also a browserless Rust version of the engine in [`rust/mapreach`](rust/mapreach): the same tile planner, checkpoint and block handling, with Google searched over plain HTTP using a Chrome TLS fingerprint. It is a library and command-line tool, not a desktop app. See [the rewrite plan](docs/RUST_REWRITE_PLAN.md).
+
+- **Command line.** `mapreach scan`, `resume`, `jobs`, `export` and `plugins` run scans from a terminal, with progress in the terminal. Add `--json` for machine-readable events.
+- **REST API.** `mapreach serve --token <token>` starts a local HTTP API for jobs, pause, resume, cancel and download (CSV, JSON or NDJSON). Every endpoint except `/api/v1/health` needs `Authorization: Bearer <token>`. The token must be at least 16 characters, and the server listens on `127.0.0.1:8080` unless you set `--bind`.
+- **Docker.** [`rust/mapreach/Dockerfile`](rust/mapreach/Dockerfile) builds a small non-root image. Keep the API on your own machine by publishing it to loopback only: `docker run -p 127.0.0.1:8080:8080 -v mapreach-data:/data mapreach serve --bind 0.0.0.0:8080 --token <token>`.
+- **Agent skill.** [`skills/google-maps-leads-scraper/SKILL.md`](skills/google-maps-leads-scraper/SKILL.md) tells an agent how to use the MCP tools and the CLI safely.
 
 ## Build it yourself
 

@@ -58,15 +58,18 @@ jobs:
         if: success()
         shell: bash
         run: |
+          shopt -s nullglob
           cd release
-          files=$(ls *.dmg *.zip *.exe *.AppImage 2>/dev/null || true)
-          if [ -z "$files" ]; then echo "No installers found to checksum"; exit 1; fi
+          # An array keeps names with spaces intact (macOS zips are "Google Maps Leads Scraper-….zip").
+          files=(*.dmg *.zip *.exe *.AppImage)
+          if [ ${#files[@]} -eq 0 ]; then echo "No installers found to checksum"; exit 1; fi
+          out="../SHA256SUMS-${{ matrix.platform }}.txt"
           if command -v sha256sum >/dev/null 2>&1; then
-            sha256sum $files > "../SHA256SUMS-${{ matrix.platform }}.txt"
+            sha256sum -- "${files[@]}" > "$out"
           else
-            shasum -a 256 $files > "../SHA256SUMS-${{ matrix.platform }}.txt"
+            shasum -a 256 -- "${files[@]}" > "$out"
           fi
-          cat "../SHA256SUMS-${{ matrix.platform }}.txt"
-          gh release upload "${GITHUB_REF_NAME}" "../SHA256SUMS-${{ matrix.platform }}.txt" --clobber
+          cat "$out"
+          gh release upload "${GITHUB_REF_NAME}" "$out" --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -40,6 +40,18 @@ This plan is scoped to what one maintainer can finish in eight weeks. Items cut 
 10. Ship small releases roughly every two weeks.
 11. **Access rules.** No CAPTCHA solving. When blocked, pause and back off. Keep conservative default rates. The README keeps the warning that scraping Google Maps may breach Google's terms.
 
+## Decisions taken
+
+Recorded so they can be reversed. Each one is reversible in the repo; none needs an account.
+
+| Item | Decision | Reason |
+|---|---|---|
+| 1.2 Name | Product stays **Google Maps Leads Scraper**. The headless CLI and binary stay **`mapreach`**, documented as the engine. The crate is not renamed. | Repo, website, release artefacts and app metadata already use the product name. The desktop shell may call `mapreach --json`, so the binary name must not change. |
+| 2.2 Raw benchmark CSVs | Stay git-ignored. Only summary JSON is committed. | Raw exports contain business phone numbers and emails. |
+| 5.3 REST API | Built into Rust as `mapreach serve`, so it ships in the Docker image. | One engine, one binary, one image. |
+| 1.3 SignPath, Apple signing | Not decided here. Need an account. | Blocked on the maintainer. |
+| Benchmark runs, live scans, public posts | Not run autonomously. | Live Google traffic on a personal IP carries terms-of-service risk, and posts are public. |
+
 ## Priorities
 
 - **P0:** needed for the goal. Do first.

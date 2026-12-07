@@ -9,7 +9,7 @@ This is a grep-level audit, not a full review. "Exists" means the code path is p
 | Feature | Status | Where |
 |---|---|---|
 | Tile grid and split into four when full | exists | `app/src/main/scraper/grid.ts`, `app/src/main/scraper/strategy.ts`, `rust/mapreach/src/geo.rs` |
-| Per-tile states | partial | Electron uses `queued`, `running`, `done`, `empty`, `retry`, `blocked`, `failed`, `pending` (`app/src/main/scraper/*.ts`). Rust `tiles.status` defaults to `queued`. The two engines use different vocabularies. |
+| Per-tile states | partial | Both engines use the same five tile statuses: `queued`, `scanning`, `ok`, `empty`, `failed`. Electron: `app/src/main/store/scan-store.ts` (`FINISHED_TILE_STATUSES = {ok, empty}`). Rust: `rust/mapreach/src/store.rs`, `scan.rs`. Retries are counted in `attempts`, not as a status. The roadmap's `retrying`, `blocked` and `skipped` states do not exist as tile statuses. |
 | Checkpoint (SQLite, resumable) | exists | `app/src/main/store/scan-store.ts`, `rust/mapreach/src/store.rs` |
 | Atomic checkpoint writes | partial | Transactions are used in `app/src/main/store/jobs.ts`, `reviews.ts`, `scan-store.ts`. Crash-recovery tests not checked. |
 | Corrupt-checkpoint detection | missing | No check found. |

@@ -116,7 +116,9 @@ pub struct Store {
 
 impl Store {
     pub fn open(path: impl AsRef<Path>) -> rusqlite::Result<Self> {
+        let path = path.as_ref();
         let db = Connection::open(path)?;
+        check_integrity(&db, path)?;
         db.pragma_update(None, "journal_mode", "WAL")?;
         db.pragma_update(None, "synchronous", "NORMAL")?;
         db.execute_batch(SCHEMA)?;
@@ -355,10 +357,72 @@ impl Store {
     }
 }
 
+/// Refuse to use a damaged checkpoint, with a message that says what to do.
+/// A damaged file used to fail later with a generic SQLite error, far from the cause.
+fn check_integrity(db: &Connection, path: &Path) -> rusqlite::Result<()> {
+    let first: rusqlite::Result<String> = db.query_row("PRAGMA integrity_check", [], |r| r.get(0));
+    let problem = match first {
+        Ok(s) if s == "ok" => return Ok(()),
+        Ok(s) => format!("checkpoint {} is damaged ({s}). Move it aside and start a new scan", path.display()),
+        Err(e) => format!("checkpoint {} could not be read ({e}). Move it aside and start a new scan", path.display()),
+    };
+    Err(rusqlite::Error::SqliteFailure(
+        rusqlite::ffi::Error { code: rusqlite::ErrorCode::DatabaseCorrupt, extended_code: 11 },
+        Some(problem),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::geo::Point;
+
+    fn temp_db(name: &str) -> std::path::PathBuf {
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        std::env::temp_dir().join(format!("mapreach-{name}-{}-{nanos}.db", std::process::id()))
+    }
+
+    #[test]
+    fn opens_a_healthy_checkpoint() {
+        let path = temp_db("healthy");
+        drop(Store::open(&path).unwrap());
+        assert!(Store::open(&path).is_ok());
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn refuses_a_file_that_is_not_a_database() {
+        let path = temp_db("garbage");
+        std::fs::write(&path, b"this is not a sqlite database, just text padding to be long enough").unwrap();
+        let err = Store::open(&path).err().expect("must refuse").to_string();
+        assert!(err.contains("could not be read") || err.contains("damaged"), "message was: {err}");
+        assert!(err.contains("start a new scan"), "message was: {err}");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn refuses_a_truncated_checkpoint() {
+        let path = temp_db("truncated");
+        {
+            let s = Store::open(&path).unwrap();
+            let plan = KeywordPlan { grid_zoom: 16, cell_size_km: 1.0, zoom_bump: 0, state: "base".into() };
+            s.save_plan("j", "k", &plan, &[Point { lat: 1.0, lon: 2.0 }; 200].to_vec()).unwrap();
+        }
+        // Checkpoint pages written through WAL: fold them in, then cut the file in half.
+        {
+            let c = Connection::open(&path).unwrap();
+            c.pragma_update(None, "wal_checkpoint", "TRUNCATE").ok();
+        }
+        let len = std::fs::metadata(&path).unwrap().len();
+        let f = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+        f.set_len(len / 2).unwrap();
+        drop(f);
+        let err = Store::open(&path).err().expect("must refuse a truncated file").to_string();
+        assert!(err.contains("start a new scan"), "message was: {err}");
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("db-wal"));
+        let _ = std::fs::remove_file(path.with_extension("db-shm"));
+    }
 
     fn place(id: &str) -> Place {
         Place { data_id: format!("0x1:0x{id}"), title: format!("Place {id}"), ..Default::default() }

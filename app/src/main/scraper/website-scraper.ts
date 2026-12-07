@@ -732,6 +732,12 @@ export function dedupeValidEmails(raw: string[]): string[] {
     // Exclude version-like patterns (e.g. 1.2.3@4.5)
     if (/^\d[\d.]*@/.test(normalized)) continue;
 
+    // Automated senders: replies to these addresses are never read.
+    if (/^(no-?reply|do-?not-?reply|mailer-daemon)(?![a-z])/i.test(local)) continue;
+
+    // Hex tokens (tracking ids, hashes) are not mailboxes someone reads.
+    if (/^[0-9a-f]{24,}$/i.test(local)) continue;
+
     seen.add(normalized);
     result.push(normalized);
   }

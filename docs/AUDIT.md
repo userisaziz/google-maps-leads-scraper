@@ -31,7 +31,7 @@ This is a grep-level audit, not a full review. "Exists" means the code path is p
 | `reviews_per_rating` | exists | `app/src/main/scraper/entry.ts` |
 | `owner_claimed` | missing | No match. |
 | `business_status` | missing | No match. |
-| CSV export (42 columns) | exists | `CSV_HEADERS` in `app/src/main/scraper/entry.ts` |
+| CSV export (43 columns) | exists | `CSV_HEADERS` in `app/src/main/scraper/entry.ts` |
 | Popular times, extended reviews | missing | Deferred in the roadmap. |
 
 ## Email and website enrichment

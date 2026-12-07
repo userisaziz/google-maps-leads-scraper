@@ -55,7 +55,7 @@ every section shows its finished layout, and the static text in the estimator an
 - `#offices` is **four screenshots** in a 3-column grid (the last cell spans two) instead of five stock photographs.
 - `#watch` (new, after `#line`) is the scan recording: `assets/scan-tiles.gif` from raw.githubusercontent, a link to
   `scan-tiles.mp4`, and four counts from that run (52 searches, 5,200 results, 224 places, 106 s — README's table).
-- `#spec` (new, after `#security`) is the four strategy presets from `app/src/main/scraper/strategy.ts` and the 42 CSV
+- `#spec` (new, after `#security`) is the four strategy presets from `app/src/main/scraper/strategy.ts` and the 43 CSV
   columns from `CSV_HEADERS` in `app/src/main/scraper/entry.ts`, grouped. Cell widths use `planBaseTiles`'s
   `gridZoom = max(zoom + 1, 16)` and `cellSizeKmForZoom`'s 0.2 km floor at 25°N. Change a preset or a column there,
   change it here.

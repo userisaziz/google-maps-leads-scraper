@@ -27,6 +27,8 @@ export interface HttpEnrichResult {
   /** True when HTTP couldn't see the content and a browser should try. */
   needsBrowser: boolean;
   reason?: "js-shell" | "bot-wall" | "http-error" | "network" | "not-html" | "bad-url";
+  /** HTTP status of the homepage when reason is "http-error". */
+  httpStatus?: number;
   pagesFetched: number;
 }
 
@@ -171,6 +173,7 @@ export async function enrichWebsiteHttp(
       data,
       needsBrowser: home.status >= 500 || home.status === 403,
       reason: "http-error",
+      httpStatus: home.status,
       pagesFetched: 1,
     };
   if (!home.html) return { data, needsBrowser: false, reason: "not-html", pagesFetched: 1 };

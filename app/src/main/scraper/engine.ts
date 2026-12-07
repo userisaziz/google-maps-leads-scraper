@@ -43,6 +43,8 @@ import type { BrowserEnginePlugin, EngineBrowser, HttpSession } from "../plugins
 import type { JobRecord, JobStore } from "../store/jobs";
 import type { ReviewStore } from "../store/reviews";
 import { placeKey, type ScanStore } from "../store/scan-store";
+import type { WebsiteFetchStatus } from "./website-status";
+import { statusFromHttp } from "./website-status";
 
 export { BlockedError } from "./grid-scan";
 
@@ -794,7 +796,9 @@ export class ScraperEngine {
     // Another chunk of the same campaign may already have looked this business
     // up. Reuse its emails and phones instead of visiting the website again.
     const shared = o.enrich && entry.webSite ? this.sharedEnrichment(o.jobId, entry) : null;
+    if (!entry.webSite) entry.websiteFetchStatus = "no_website";
     if (shared) {
+      entry.websiteFetchStatus = shared.websiteFetchStatus;
       entry.emails = shared.emails;
       entry.websitePhones = shared.websitePhones;
       entry.socials = shared.socials;
@@ -812,9 +816,11 @@ export class ScraperEngine {
       );
       if (!http) return; // paused/stopped mid-fetch: stays "found" for resume
       let site = http.data;
+      let fetchStatus: WebsiteFetchStatus = statusFromHttp(http);
       method = "http";
       if (http.needsBrowser && !o.fastMode && !o.signal.aborted) {
         method = "browser";
+        let browserThrew = false;
         // A separate enrichment engine (Camoufox) first; Chrome if it can't.
         const rendered = o.enrichRenderer.separate
           ? await abortable(o.enrichRenderer.render(entry.webSite), o.signal)
@@ -834,6 +840,7 @@ export class ScraperEngine {
               try {
                 return await scrapeWebsiteData(sitePage, entry.webSite);
               } catch {
+                browserThrew = true;
                 return site;
               } finally {
                 o.signal.removeEventListener("abort", onAbort);
@@ -844,7 +851,10 @@ export class ScraperEngine {
           ));
         if (!browserSite) return; // paused/stopped while waiting for a browser
         site = browserSite;
+        // A browser pass that ran to the end counts as a read, even if the HTTP pass blocked.
+        fetchStatus = browserThrew ? "browser_failed" : "success";
       }
+      entry.websiteFetchStatus = fetchStatus;
       entry.emails = site.emails;
       entry.websitePhones = site.phones;
       entry.socials = site.socials;

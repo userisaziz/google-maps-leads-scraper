@@ -1,3 +1,4 @@
+import type { WebsiteFetchStatus } from "./website-status";
 /**
  * Entry data model and Google Maps internal JSON parser.
  * Ported from gmaps/entry.go — parses Google's undocumented APP_INITIALIZATION_STATE format.
@@ -121,6 +122,7 @@ export interface Entry {
   people: Person[];
   phoneType: "mobile" | "landline" | "unknown";
   subRatings: SubRating[];
+  websiteFetchStatus: WebsiteFetchStatus;
 }
 
 // ─── Deep array accessor ──────────────────────────────────────────────────────
@@ -197,6 +199,7 @@ export const CSV_HEADERS = [
   "people",
   "phone_type",
   "sub_ratings",
+  "website_fetch_status",
 ];
 
 export function entryToCsvRow(e: Entry): string[] {
@@ -243,6 +246,7 @@ export function entryToCsvRow(e: Entry): string[] {
     JSON.stringify(e.people),
     e.phoneType,
     JSON.stringify(e.subRatings),
+    e.websiteFetchStatus ?? "not_checked", // rows saved before this column existed
   ];
 }
 
@@ -639,6 +643,7 @@ export function emptyEntry(): Entry {
     people: [],
     phoneType: "unknown",
     subRatings: [],
+    websiteFetchStatus: "not_checked",
   };
 }
 

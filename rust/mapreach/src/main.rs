@@ -89,6 +89,15 @@ enum Cmd {
     },
     /// List plugins (HTTP client, exporters) and their availability
     Plugins,
+    /// Run the REST API (token required; loopback by default)
+    Serve {
+        /// Address to listen on. Use 0.0.0.0:PORT only inside a container.
+        #[arg(long, default_value = "127.0.0.1:8080")]
+        bind: std::net::SocketAddr,
+        /// Bearer token, at least 16 characters. Or set MAPREACH_TOKEN.
+        #[arg(long)]
+        token: Option<String>,
+    },
 }
 
 fn default_db() -> PathBuf {
@@ -173,6 +182,10 @@ async fn main() -> anyhow::Result<()> {
                 anyhow::bail!("job {job_id} is already completed");
             }
             run(store, job_id, cli.json).await?;
+        }
+        Cmd::Serve { bind, token } => {
+            let token = token.or_else(|| std::env::var("MAPREACH_TOKEN").ok());
+            mapreach::serve::serve(store, bind, token).await?;
         }
         Cmd::Jobs => {
             for j in store.jobs()? {

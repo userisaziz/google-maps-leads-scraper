@@ -38,6 +38,11 @@ CREATE TABLE IF NOT EXISTS places (
 );
 CREATE INDEX IF NOT EXISTS places_job_stage ON places (job_id, stage);
 CREATE INDEX IF NOT EXISTS tiles_job_status ON tiles (job_id, status);
+-- known_places: one row per business ever seen, across every job (roadmap 3.4).
+CREATE TABLE IF NOT EXISTS known_places (
+  place_key TEXT PRIMARY KEY, first_seen TEXT NOT NULL, first_job TEXT NOT NULL,
+  last_seen TEXT NOT NULL, last_job TEXT NOT NULL, seen_count INTEGER NOT NULL DEFAULT 1
+);
 "#;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -100,6 +105,16 @@ pub struct JobRow {
     pub date: String,
     pub status: String,
     pub params: JobParams,
+}
+
+/// Cross-job history of one business (roadmap 3.4).
+#[derive(Debug, Clone, PartialEq)]
+pub struct KnownPlace {
+    pub first_seen: String,
+    pub first_job: String,
+    pub last_seen: String,
+    pub last_job: String,
+    pub seen_count: i64,
 }
 
 pub const FINISHED: [&str; 2] = ["ok", "empty"];
@@ -294,7 +309,47 @@ impl Store {
              VALUES (?1,?2,?3,?4,?5,?6,'found',0,?7,?8,(SELECT COALESCE(MAX(seq),0)+1 FROM places WHERE job_id=?1),?9)",
             params![job, p.key(), keyword, p.title, p.latitude, p.longitude, !p.phone.is_empty(), serde_json::to_string(p).unwrap(), now()],
         )?;
+        if n > 0 {
+            self.record_known(job, &p.key())?;
+        }
         Ok(n > 0)
+    }
+
+    /// Record that `job` saw this place. The first job to see it sets first_job; each job counts once.
+    fn record_known(&self, job: &str, key: &str) -> rusqlite::Result<()> {
+        let ts = now();
+        self.conn().execute(
+            "INSERT INTO known_places (place_key, first_seen, first_job, last_seen, last_job, seen_count)
+             VALUES (?1, ?2, ?3, ?2, ?3, 1)
+             ON CONFLICT (place_key) DO UPDATE SET
+               last_seen = excluded.last_seen, last_job = excluded.last_job, seen_count = seen_count + 1",
+            params![key, ts, job],
+        )?;
+        Ok(())
+    }
+
+    /// What is known about a place across all jobs, or None if never seen.
+    pub fn known_place(&self, place_key: &str) -> rusqlite::Result<Option<KnownPlace>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(
+            "SELECT first_seen, first_job, last_seen, last_job, seen_count FROM known_places WHERE place_key = ?1",
+        )?;
+        let mut rows = stmt.query(params![place_key])?;
+        match rows.next()? {
+            Some(r) => Ok(Some(KnownPlace {
+                first_seen: r.get(0)?,
+                first_job: r.get(1)?,
+                last_seen: r.get(2)?,
+                last_job: r.get(3)?,
+                seen_count: r.get(4)?,
+            })),
+            None => Ok(None),
+        }
+    }
+
+    /// True when this job is the first one to see the place (a new lead for this scan).
+    pub fn is_new_in_job(&self, place_key: &str, job: &str) -> rusqlite::Result<bool> {
+        Ok(self.known_place(place_key)?.is_some_and(|k| k.first_job == job))
     }
 
     pub fn complete_place(&self, job: &str, p: &Place) -> rusqlite::Result<()> {
@@ -426,6 +481,56 @@ mod tests {
 
     fn place(id: &str) -> Place {
         Place { data_id: format!("0x1:0x{id}"), title: format!("Place {id}"), ..Default::default() }
+    }
+
+    #[test]
+    fn tracks_a_place_across_jobs() {
+        let s = Store::in_memory().unwrap();
+        let p = place("aa");
+        assert!(s.add_place("j1", "cafe", &p).unwrap());
+        assert!(s.is_new_in_job(&p.key(), "j1").unwrap());
+        assert!(s.add_place("j2", "cafe", &p).unwrap());
+        let k = s.known_place(&p.key()).unwrap().unwrap();
+        assert_eq!(k.first_job, "j1");
+        assert_eq!(k.last_job, "j2");
+        assert_eq!(k.seen_count, 2);
+        assert!(!s.is_new_in_job(&p.key(), "j2").unwrap(), "second job must not report it as new");
+    }
+
+    #[test]
+    fn one_job_counts_a_place_once() {
+        let s = Store::in_memory().unwrap();
+        let p = place("bb");
+        assert!(s.add_place("j1", "cafe", &p).unwrap());
+        assert!(!s.add_place("j1", "cafe", &p).unwrap(), "same job, same place: no new row");
+        assert_eq!(s.known_place(&p.key()).unwrap().unwrap().seen_count, 1);
+    }
+
+    #[test]
+    fn unknown_place_is_none() {
+        let s = Store::in_memory().unwrap();
+        assert!(s.known_place("nope").unwrap().is_none());
+        assert!(!s.is_new_in_job("nope", "j1").unwrap());
+    }
+
+    #[test]
+    fn upgrades_a_checkpoint_from_before_known_places() {
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let path = std::env::temp_dir().join(format!("mapreach-old-schema-{}-{nanos}.db", std::process::id()));
+        // An old checkpoint: everything in SCHEMA before the known_places block.
+        let old = &SCHEMA[..SCHEMA.find("-- known_places").expect("marker")];
+        {
+            let c = Connection::open(&path).unwrap();
+            c.execute_batch(old).unwrap();
+        }
+        let s = Store::open(&path).expect("opening an old checkpoint must work");
+        let p = place("cc");
+        s.add_place("j1", "cafe", &p).unwrap();
+        assert_eq!(s.known_place(&p.key()).unwrap().unwrap().first_job, "j1");
+        drop(s);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("db-wal"));
+        let _ = std::fs::remove_file(path.with_extension("db-shm"));
     }
 
     #[test]

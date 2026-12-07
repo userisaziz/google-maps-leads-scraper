@@ -116,7 +116,7 @@ Every swappable part is a plugin with its licence and platforms declared. **Sett
 |------|---------|
 | **Browser engine** | Chrome via Patchright (default) · Camoufox (Firefox, downloaded in-app with a progress bar) |
 | **HTTP client** | Node fetch (default) · impit (Chrome TLS and HTTP/2 fingerprint, bundled) |
-| **Exporters** | CSV (42 columns, Excel-friendly UTF-8) · JSON · NDJSON · Webhook (HMAC-signed) · HubSpot · Google Sheets |
+| **Exporters** | CSV (43 columns, Excel-friendly UTF-8) · JSON · NDJSON · Webhook (HMAC-signed) · HubSpot · Google Sheets |
 | **Automation** | Any exporter can run automatically when a job completes |
 | **AI agents** | MCP server on `127.0.0.1` with a bearer token · stdio server for Claude Desktop and Cursor (read and export only) |
 

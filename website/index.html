@@ -893,6 +893,24 @@ if (matchMedia('(prefers-reduced-motion: no-preference)').matches && CSS.support
     <h2 class="m-text-3" id="team-title" data-8b-motion="settle">Download it. Nothing to sign up for.</h2>
     <p class="m-text" data-8b-motion="settle" style="--settle-delay: 0.08s">A DMG for each kind of Mac, one EXE, one AppImage. No account, no key, no phone home &mdash; the fetch runs in your own Chrome and the rows land in a SQLite file on this machine.</p>
   </div>
+  <aside class="install-help" aria-labelledby="install-help-title">
+    <h3 id="install-help-title">Installer shows a warning? That is expected.</h3>
+    <p>The builds are not code-signed, so each system asks for one extra step. Pick yours:</p>
+    <ul>
+      <li><b>Mac:</b> double-click <span class="m-code">Fix Damaged App.command</span> in the disk image, or run <span class="m-code">xattr -cr "/Applications/Google Maps Leads Scraper.app"</span>.</li>
+      <li><b>Windows:</b> on the SmartScreen dialog, click <b>More info</b>, then <b>Run anyway</b>.</li>
+      <li><b>Linux:</b> run <span class="m-code">chmod +x GoogleMapsLeadsScraper-*.AppImage</span>, then open it.</li>
+    </ul>
+    <p><a href="https://github.com/userisaziz/google-maps-leads-scraper/blob/main/docs/INSTALL-TROUBLESHOOTING.md">Full installation troubleshooting &rarr;</a></p>
+  </aside>
+  <style>
+    .install-help { margin: 1.5rem 0 2rem; padding: 1.25rem 1.5rem; max-width: 62ch; border: 1px solid var(--color-6); border-radius: 12px; background: var(--color-3); }
+    .install-help h3 { margin: 0 0 .5rem; font: 600 1.1rem var(--font-1); color: var(--color-2); }
+    .install-help p, .install-help li { color: var(--color-4); }
+    .install-help ul { margin: .5rem 0 .75rem; padding-left: 1.25rem; }
+    .install-help li { margin: .35rem 0; }
+    .install-help a { color: var(--color-5); }
+  </style>
   <ol class="team-list" data-8b-items=":scope > li" data-8b-fixed="5">
     <li class="person">
       <span class="rule" data-8b-motion="rule"></span>
@@ -965,6 +983,8 @@ if (matchMedia('(prefers-reduced-motion: no-preference)').matches && CSS.support
       <details class="faq-item"><summary><span class="rule" data-8b-motion="rule"></span><span>What does it write on my machine?</span><span class="plus" aria-hidden="true"></span></summary><p class="faq-answer m-text">One folder: <span class="m-code">~/.gmaps-scraper</span>, holding jobs.db, scan.db, reviews.db, telemetry.db, identities and the exports. The telemetry file only counts how often each page selector hit, so the Settings screen can tell you when Google changed its markup; it stays on disk. Network traffic goes to Google Maps, to the business websites it opens looking for an email, and to GitHub when it checks for a newer release.</p></details>
       <details class="faq-item"><summary><span class="rule" data-8b-motion="rule"></span><span>Why did my job stop by itself?</span><span class="plus" aria-hidden="true"></span></summary><p class="faq-answer m-text">Because stopping is the useful behaviour. Every search is classified &mdash; ok, empty, consent wall, 429, CAPTCHA, block page, parse error, network &mdash; a 429 honours its own Retry-After, and after repeated blocks the job pauses and resumes itself in twenty to sixty minutes rather than hammering Google from the same address. The reason is printed under the paused job, in words.</p></details>
       <details class="faq-item"><summary><span class="rule" data-8b-motion="rule"></span><span>The Mac app says it is damaged. What do I do?</span><span class="plus" aria-hidden="true"></span></summary><p class="faq-answer m-text">Nothing is wrong with the app. macOS blocks unsigned downloads until the quarantine flag is cleared. Drag the app to Applications, then double-click <span class="m-code">Fix Damaged App.command</span> in the disk image. It clears the flag on that one app and changes nothing else. If macOS refuses the script, right-click it and choose Open.</p></details>
+      <details class="faq-item"><summary><span class="rule" data-8b-motion="rule"></span><span>Windows says it protected my PC. What do I do?</span><span class="plus" aria-hidden="true"></span></summary><p class="faq-answer m-text">This is the SmartScreen warning that the app is unsigned, not that it is unsafe. On the dialog, click <span class="m-code">More info</span>, then <span class="m-code">Run anyway</span>. The installer then runs as normal.</p></details>
+      <details class="faq-item"><summary><span class="rule" data-8b-motion="rule"></span><span>The Linux AppImage will not open.</span><span class="plus" aria-hidden="true"></span></summary><p class="faq-answer m-text">It is not marked as runnable yet. Run <span class="m-code">chmod +x GoogleMapsLeadsScraper-*.AppImage</span> once, then open it. If your file manager blocks it, right-click the file, open Properties, and allow executing it as a program.</p></details>
       <details class="faq-item"><summary><span class="rule" data-8b-motion="rule"></span><span>How big an area should I start with?</span><span class="plus" aria-hidden="true"></span></summary><p class="faq-answer m-text">One to three kilometres, one keyword, the Standard strategy: a few dozen searches, enough to see how your machine and your IP behave. A VPN is worse for this than your own connection, and a cloud server gets flagged much sooner. If you need volume, proxies are in Settings and each exit address keeps its own browser identity.</p></details>
     </div>
   </div>

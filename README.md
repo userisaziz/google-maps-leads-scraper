@@ -60,6 +60,18 @@ Each release also publishes a checksum file per platform (`SHA256SUMS-win.txt`, 
 
 **The first launch shows a security warning.** The builds are not code-signed, so macOS and Windows warn you. This is normal for open-source apps and takes one extra click to get past: see [Installation troubleshooting](docs/INSTALL-TROUBLESHOOTING.md). On a Mac that says the app is *damaged*, drag it to Applications and double-click `Fix Damaged App.command` in the disk image.
 
+### Installation problems?
+
+A warning on first launch is expected, because the builds are not code-signed. Each system needs one step:
+
+| Your system | What you see | Fix |
+|---|---|---|
+| macOS | "Google Maps Leads Scraper is damaged and can't be opened" | In the `.dmg`, double-click **`Fix Damaged App.command`** after you drag the app to Applications. Or run `xattr -cr "/Applications/Google Maps Leads Scraper.app"` in Terminal. |
+| Windows | "Windows protected your PC" (SmartScreen) | Click **More info**, then **Run anyway**. |
+| Linux | The AppImage does not open | Run `chmod +x GoogleMapsLeadsScraper-*.AppImage`, then open it. |
+
+Still stuck? See the full [installation troubleshooting guide](docs/INSTALL-TROUBLESHOOTING.md).
+
 ## Use it in five steps
 
 1. Open the app and go to **New Scrape**.

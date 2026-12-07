@@ -11,7 +11,9 @@ Everything is in one folder on your computer:
 - macOS and Linux: `~/.gmaps-scraper`
 - Windows: your user profile folder, `.gmaps-scraper`
 
-It holds `jobs.db`, `scan.db`, `reviews.db`, `telemetry.db`, the browser identities and any exports you make. Set `GMAPS_DATA_DIR` to use a different folder for the command-line tool.
+It holds `jobs.db`, `scan.db`, `reviews.db`, `telemetry.db`, the browser identities and any exports you make. The desktop app's command-line helper honours `GMAPS_DATA_DIR`, which changes that folder.
+
+The headless `mapreach` command keeps its own database, at `~/.mapreach/mapreach.db` by default. Use `mapreach --db <file>` to choose another file. It does not read `GMAPS_DATA_DIR`.
 
 To remove your jobs, leads and exports, quit the app and delete that folder.
 

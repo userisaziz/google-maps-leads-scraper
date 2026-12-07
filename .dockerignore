@@ -1,0 +1,8 @@
+# Only the Rust crate is needed to build the headless image.
+**
+!rust/mapreach/Cargo.toml
+!rust/mapreach/Cargo.lock
+!rust/mapreach/src/**
+!rust/mapreach/examples/**
+!rust/mapreach/Dockerfile
+rust/mapreach/target

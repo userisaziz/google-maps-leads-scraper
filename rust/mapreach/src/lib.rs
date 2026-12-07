@@ -14,3 +14,4 @@ pub mod events;
 pub mod scan;
 pub mod engine;
 pub mod plugins;
+pub mod serve;

@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+axum = "0.8"
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
 csv = "1.4.0"
@@ -25,3 +26,6 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 url = "2.5.9"
 wreq = { version = "0.16.5", features = ["cookies", "gzip", "brotli", "deflate", "zstd", "socks"] }
 wreq-util = "0.2.1"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

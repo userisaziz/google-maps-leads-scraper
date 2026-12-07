@@ -19,6 +19,8 @@ Both messages mean the same thing — Gatekeeper blocked the app because it isn'
 
 The warning only appears once. Subsequent launches work normally.
 
+**Easiest** — in the `.dmg`, double-click **`Fix Damaged App.command`** after dragging the app to Applications. If macOS refuses to open the script, right-click it and choose **Open**.
+
 **Alternative (Terminal)** — after dragging the app to Applications:
 
 ```bash

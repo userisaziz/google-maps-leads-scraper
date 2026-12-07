@@ -6,6 +6,10 @@
 # Data lives in /data (HOME is set there, so the database is /data/.mapreach/mapreach.db).
 
 FROM rust:1-bookworm AS build
+# BoringSSL (btls-sys) builds with cmake and bindgen needs libclang.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends cmake clang libclang-dev \
+ && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY rust/mapreach/Cargo.toml rust/mapreach/Cargo.lock ./
 COPY rust/mapreach/src ./src

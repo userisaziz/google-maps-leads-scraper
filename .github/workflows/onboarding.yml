@@ -14,8 +14,14 @@ jobs:
       - name: Welcome new contributor
         uses: actions/first-interaction@v1
         with:
-         repo-token: ${{ secrets.GITHUB_TOKEN }}
-          path-to-config: .github/first-interaction.json
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          pr-message: |
+            Thanks for opening your first pull request for **Google Maps Leads Scraper**.
+
+            Before review, please:
+            1. Follow the [Contributing Guidelines](CONTRIBUTING.md).
+            2. Run `npm run lint && npm run format:check` in `app/`.
+            3. Run `npm test` in `app/`.
 
       - name: Add good first issue label
         uses: actions/github-script@v7

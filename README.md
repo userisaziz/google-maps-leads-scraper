@@ -133,6 +133,18 @@ claude mcp add --transport http google-maps-leads http://127.0.0.1:7823/mcp \
 
 Tools include `list_jobs`, `get_job`, `start_scan`, `pause_job`, `resume_job`, `cancel_job`, `query_leads`, `export_leads`, `plan_campaign` (size and time for a place, starts nothing), `start_campaign`, `campaign_coverage`, `export_campaign`, and `list_plugins`. The agent can only act through these tools, and the scan decisions stay in the app. [Campaign tools in detail](docs/CAMPAIGNS_PLAN.md).
 
+## Privacy and local data
+
+Everything is stored in `~/.gmaps-scraper` on your computer. The app sends requests only to the destinations listed in [docs/PRIVACY.md](docs/PRIVACY.md), which also explains the data it keeps.
+
+## Known limits
+
+- **Unsigned builds.** macOS and Windows show a first-launch warning. See [Installation troubleshooting](docs/INSTALL-TROUBLESHOOTING.md).
+- **Blocks.** Google can block automated access. The app classifies each block, pauses, and resumes from the last finished tile. It does not solve CAPTCHAs.
+- **Estimates.** The tile count and lead range shown before a scan are estimates. Dense areas may split into more searches than planned.
+- **Email is best effort.** It comes from `mailto:` links and contact pages. Many sites hide or omit addresses.
+- **No benchmark yet.** Coverage and speed numbers will be published after the benchmark runs (see [benchmarks/README.md](benchmarks/README.md)). Until then, treat any comparison as unverified.
+
 ## Tech stack
 
 | Layer | Technology |

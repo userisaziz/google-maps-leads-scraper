@@ -38,6 +38,11 @@ CREATE TABLE IF NOT EXISTS places (
 );
 CREATE INDEX IF NOT EXISTS places_job_stage ON places (job_id, stage);
 CREATE INDEX IF NOT EXISTS tiles_job_status ON tiles (job_id, status);
+-- known_places: one row per business ever seen, across every job (roadmap 3.4).
+CREATE TABLE IF NOT EXISTS known_places (
+  place_key TEXT PRIMARY KEY, first_seen TEXT NOT NULL, first_job TEXT NOT NULL,
+  last_seen TEXT NOT NULL, last_job TEXT NOT NULL, seen_count INTEGER NOT NULL DEFAULT 1
+);
 "#;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -102,6 +107,16 @@ pub struct JobRow {
     pub params: JobParams,
 }
 
+/// Cross-job history of one business (roadmap 3.4).
+#[derive(Debug, Clone, PartialEq)]
+pub struct KnownPlace {
+    pub first_seen: String,
+    pub first_job: String,
+    pub last_seen: String,
+    pub last_job: String,
+    pub seen_count: i64,
+}
+
 pub const FINISHED: [&str; 2] = ["ok", "empty"];
 
 fn now() -> String {
@@ -116,7 +131,9 @@ pub struct Store {
 
 impl Store {
     pub fn open(path: impl AsRef<Path>) -> rusqlite::Result<Self> {
+        let path = path.as_ref();
         let db = Connection::open(path)?;
+        check_integrity(&db, path)?;
         db.pragma_update(None, "journal_mode", "WAL")?;
         db.pragma_update(None, "synchronous", "NORMAL")?;
         db.execute_batch(SCHEMA)?;
@@ -292,7 +309,47 @@ impl Store {
              VALUES (?1,?2,?3,?4,?5,?6,'found',0,?7,?8,(SELECT COALESCE(MAX(seq),0)+1 FROM places WHERE job_id=?1),?9)",
             params![job, p.key(), keyword, p.title, p.latitude, p.longitude, !p.phone.is_empty(), serde_json::to_string(p).unwrap(), now()],
         )?;
+        if n > 0 {
+            self.record_known(job, &p.key())?;
+        }
         Ok(n > 0)
+    }
+
+    /// Record that `job` saw this place. The first job to see it sets first_job; each job counts once.
+    fn record_known(&self, job: &str, key: &str) -> rusqlite::Result<()> {
+        let ts = now();
+        self.conn().execute(
+            "INSERT INTO known_places (place_key, first_seen, first_job, last_seen, last_job, seen_count)
+             VALUES (?1, ?2, ?3, ?2, ?3, 1)
+             ON CONFLICT (place_key) DO UPDATE SET
+               last_seen = excluded.last_seen, last_job = excluded.last_job, seen_count = seen_count + 1",
+            params![key, ts, job],
+        )?;
+        Ok(())
+    }
+
+    /// What is known about a place across all jobs, or None if never seen.
+    pub fn known_place(&self, place_key: &str) -> rusqlite::Result<Option<KnownPlace>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(
+            "SELECT first_seen, first_job, last_seen, last_job, seen_count FROM known_places WHERE place_key = ?1",
+        )?;
+        let mut rows = stmt.query(params![place_key])?;
+        match rows.next()? {
+            Some(r) => Ok(Some(KnownPlace {
+                first_seen: r.get(0)?,
+                first_job: r.get(1)?,
+                last_seen: r.get(2)?,
+                last_job: r.get(3)?,
+                seen_count: r.get(4)?,
+            })),
+            None => Ok(None),
+        }
+    }
+
+    /// True when this job is the first one to see the place (a new lead for this scan).
+    pub fn is_new_in_job(&self, place_key: &str, job: &str) -> rusqlite::Result<bool> {
+        Ok(self.known_place(place_key)?.is_some_and(|k| k.first_job == job))
     }
 
     pub fn complete_place(&self, job: &str, p: &Place) -> rusqlite::Result<()> {
@@ -355,13 +412,125 @@ impl Store {
     }
 }
 
+/// Refuse to use a damaged checkpoint, with a message that says what to do.
+/// A damaged file used to fail later with a generic SQLite error, far from the cause.
+fn check_integrity(db: &Connection, path: &Path) -> rusqlite::Result<()> {
+    let first: rusqlite::Result<String> = db.query_row("PRAGMA integrity_check", [], |r| r.get(0));
+    let problem = match first {
+        Ok(s) if s == "ok" => return Ok(()),
+        Ok(s) => format!("checkpoint {} is damaged ({s}). Move it aside and start a new scan", path.display()),
+        Err(e) => format!("checkpoint {} could not be read ({e}). Move it aside and start a new scan", path.display()),
+    };
+    Err(rusqlite::Error::SqliteFailure(
+        rusqlite::ffi::Error { code: rusqlite::ErrorCode::DatabaseCorrupt, extended_code: 11 },
+        Some(problem),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::geo::Point;
 
+    fn temp_db(name: &str) -> std::path::PathBuf {
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        std::env::temp_dir().join(format!("mapreach-{name}-{}-{nanos}.db", std::process::id()))
+    }
+
+    #[test]
+    fn opens_a_healthy_checkpoint() {
+        let path = temp_db("healthy");
+        drop(Store::open(&path).unwrap());
+        assert!(Store::open(&path).is_ok());
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn refuses_a_file_that_is_not_a_database() {
+        let path = temp_db("garbage");
+        std::fs::write(&path, b"this is not a sqlite database, just text padding to be long enough").unwrap();
+        let err = Store::open(&path).err().expect("must refuse").to_string();
+        assert!(err.contains("could not be read") || err.contains("damaged"), "message was: {err}");
+        assert!(err.contains("start a new scan"), "message was: {err}");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn refuses_a_truncated_checkpoint() {
+        let path = temp_db("truncated");
+        {
+            let s = Store::open(&path).unwrap();
+            let plan = KeywordPlan { grid_zoom: 16, cell_size_km: 1.0, zoom_bump: 0, state: "base".into() };
+            s.save_plan("j", "k", &plan, &[Point { lat: 1.0, lon: 2.0 }; 200].to_vec()).unwrap();
+        }
+        // Checkpoint pages written through WAL: fold them in, then cut the file in half.
+        {
+            let c = Connection::open(&path).unwrap();
+            c.pragma_update(None, "wal_checkpoint", "TRUNCATE").ok();
+        }
+        let len = std::fs::metadata(&path).unwrap().len();
+        let f = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+        f.set_len(len / 2).unwrap();
+        drop(f);
+        let err = Store::open(&path).err().expect("must refuse a truncated file").to_string();
+        assert!(err.contains("start a new scan"), "message was: {err}");
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("db-wal"));
+        let _ = std::fs::remove_file(path.with_extension("db-shm"));
+    }
+
     fn place(id: &str) -> Place {
         Place { data_id: format!("0x1:0x{id}"), title: format!("Place {id}"), ..Default::default() }
+    }
+
+    #[test]
+    fn tracks_a_place_across_jobs() {
+        let s = Store::in_memory().unwrap();
+        let p = place("aa");
+        assert!(s.add_place("j1", "cafe", &p).unwrap());
+        assert!(s.is_new_in_job(&p.key(), "j1").unwrap());
+        assert!(s.add_place("j2", "cafe", &p).unwrap());
+        let k = s.known_place(&p.key()).unwrap().unwrap();
+        assert_eq!(k.first_job, "j1");
+        assert_eq!(k.last_job, "j2");
+        assert_eq!(k.seen_count, 2);
+        assert!(!s.is_new_in_job(&p.key(), "j2").unwrap(), "second job must not report it as new");
+    }
+
+    #[test]
+    fn one_job_counts_a_place_once() {
+        let s = Store::in_memory().unwrap();
+        let p = place("bb");
+        assert!(s.add_place("j1", "cafe", &p).unwrap());
+        assert!(!s.add_place("j1", "cafe", &p).unwrap(), "same job, same place: no new row");
+        assert_eq!(s.known_place(&p.key()).unwrap().unwrap().seen_count, 1);
+    }
+
+    #[test]
+    fn unknown_place_is_none() {
+        let s = Store::in_memory().unwrap();
+        assert!(s.known_place("nope").unwrap().is_none());
+        assert!(!s.is_new_in_job("nope", "j1").unwrap());
+    }
+
+    #[test]
+    fn upgrades_a_checkpoint_from_before_known_places() {
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let path = std::env::temp_dir().join(format!("mapreach-old-schema-{}-{nanos}.db", std::process::id()));
+        // An old checkpoint: everything in SCHEMA before the known_places block.
+        let old = &SCHEMA[..SCHEMA.find("-- known_places").expect("marker")];
+        {
+            let c = Connection::open(&path).unwrap();
+            c.execute_batch(old).unwrap();
+        }
+        let s = Store::open(&path).expect("opening an old checkpoint must work");
+        let p = place("cc");
+        s.add_place("j1", "cafe", &p).unwrap();
+        assert_eq!(s.known_place(&p.key()).unwrap().unwrap().first_job, "j1");
+        drop(s);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("db-wal"));
+        let _ = std::fs::remove_file(path.with_extension("db-shm"));
     }
 
     #[test]

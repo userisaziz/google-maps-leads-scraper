@@ -1,0 +1,5 @@
+title,address,place_id,cid,website,phone,emails
+Cafe Alpha,1 Main St,p1,c1,https://alpha.example,+971 4 000 0001,info@alpha.example
+Cafe Alpha,1 Main St,p1,c1,https://alpha.example,+971 4 000 0001,info@alpha.example
+Cafe Beta,2 Main St,p2,c2,,+971 4 000 0002,
+Cafe Gamma,3 Main St,p3,c3,https://gamma.example,,

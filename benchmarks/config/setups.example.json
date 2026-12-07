@@ -1,0 +1,52 @@
+{
+  "_comment": "Copy to setups.json and edit. Every setting used in a run must be written here, so the run can be repeated.",
+  "keyword": "cafe",
+  "runs_per_setup": 2,
+  "areas": [
+    {
+      "name": "dense",
+      "description": "Central Dubai, many cafes",
+      "centre": { "lat": 25.2048, "lng": 55.2708 },
+      "radius_km": 2.5
+    },
+    {
+      "name": "sparse",
+      "description": "Outer area with few cafes (choose the centre before the first run)",
+      "centre": { "lat": null, "lng": null },
+      "radius_km": 12
+    }
+  ],
+  "setups": [
+    {
+      "name": "ours-quick",
+      "tool": "this-repo-electron",
+      "strategy": "Quick",
+      "enrichment": ["off", "on"]
+    },
+    {
+      "name": "ours-standard",
+      "tool": "this-repo-electron",
+      "strategy": "Standard",
+      "enrichment": ["off", "on"]
+    },
+    {
+      "name": "ours-rust",
+      "tool": "this-repo-rust",
+      "strategy": "Standard",
+      "enrichment": ["off", "on"]
+    },
+    {
+      "name": "gosom-default",
+      "tool": "gosom-docker",
+      "mode": "default",
+      "enrichment": ["off", "on"]
+    },
+    {
+      "name": "gosom-grid",
+      "tool": "gosom-docker",
+      "mode": "grid",
+      "enrichment": ["off", "on"]
+    }
+  ],
+  "recorded_for_each_run": ["git commit of this repo", "git commit or image tag of every other tool", "machine model", "network type", "date and time"]
+}

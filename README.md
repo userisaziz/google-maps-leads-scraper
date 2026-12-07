@@ -167,6 +167,40 @@ There is also a browserless Rust version of the engine in [`rust/mapreach`](rust
 - **Docker.** [`rust/mapreach/Dockerfile`](rust/mapreach/Dockerfile) builds a small non-root image. Keep the API on your own machine by publishing it to loopback only: `docker run -p 127.0.0.1:8080:8080 -v mapreach-data:/data mapreach serve --bind 0.0.0.0:8080 --token <token>`.
 - **Agent skill.** [`skills/google-maps-leads-scraper/SKILL.md`](skills/google-maps-leads-scraper/SKILL.md) tells an agent how to use the MCP tools and the CLI safely.
 
+## How it compares
+
+Other open-source Google Maps scrapers exist. This table compares features as each project's README describes them, checked on 8 December 2026. Star counts change, and none of these projects has been run side by side here. `—` means the README doesn't mention the feature; it does not mean the project lacks it.
+
+| Feature | This project | [gosom/google-maps-scraper](https://github.com/gosom/google-maps-scraper) | [omkarcloud/google-maps-scraper](https://github.com/omkarcloud/google-maps-scraper) | [Mahanaicoach/google-maps-scraper-kit](https://github.com/Mahanaicoach/google-maps-scraper-kit) |
+|---|---|---|---|---|
+| License | MIT | MIT | MIT | AGPL-3.0 |
+| GitHub stars (8 Dec 2026) | 153 | 8,672 | 4,028 | 2,760 |
+| Latest release | v2.4.1 | v1.30.1 | none | v2.3.2 |
+| Desktop app | Yes (Electron) | — | Yes (free download) | — |
+| Web UI | — | Yes | — | Yes |
+| Command line | Yes (`mapreach`) | Yes | Yes | Yes |
+| REST API | Yes (`mapreach serve`, on `main`) | Yes | — | — |
+| MCP server for agents | Yes | Yes | — | — |
+| Agent skill | Yes | Yes | — | — |
+| Docker | Yes (on `main`) | Yes | — | Yes |
+| Export CSV / JSON | Yes / Yes | Yes / Yes | CSV, Excel | Yes / Yes |
+| Export NDJSON, webhook, HubSpot, Google Sheets | Yes | — | — | — |
+| Emails from business websites | Yes | Yes | Yes | Yes |
+| Reviews | Yes | Yes | Mentioned | Yes |
+| Proxy support | Yes | Yes | — | Yes |
+| Resume after interruption | Yes, from the last finished tile | Yes | — | — |
+| Block classification | Yes (each search is labelled, e.g. CAPTCHA or 429) | — | — | Rate-limit pages mentioned |
+| Multi-chunk campaigns | Yes | Mentioned | — | — |
+| Solves CAPTCHAs | No, by design | — | Mentioned | — |
+| Signed installers | No | n/a (binaries) | — | n/a |
+| API key needed | No | No | — | No |
+| Cost | Free | Free | Free tier: 200 searches a month | Free; sponsored by proxy and data vendors |
+| Windows / macOS / Linux | Yes / Yes / Yes | Yes / Yes / Yes | Windows / macOS | Yes / Yes / Yes |
+
+Notes:
+- "REST API", "Docker" and the Rust "mapreach" features are on `main` and will ship in the next release.
+- Omkar's "100K leads a month" and Mahanaicoach's sponsor placements are the projects' own claims. They are not checked here.
+
 ## Build it yourself
 
 You need Node.js 20+ and npm.

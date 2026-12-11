@@ -24,6 +24,7 @@ const api: ApiInterface = {
   pauseJob: (id) => ipcRenderer.invoke("scrape:pause", id),
   resumeJob: (id) => ipcRenderer.invoke("scrape:resume", id),
   getJobSummary: (id) => ipcRenderer.invoke("scrape:summary", id),
+  getJobHealth: (id) => ipcRenderer.invoke("scrape:health", id),
   getJobTiles: (id) => ipcRenderer.invoke("scrape:tiles", id),
   getResults: (id, page) => ipcRenderer.invoke("scrape:results", id, page),
   exportResults: (id) => ipcRenderer.invoke("scrape:export", id),

@@ -13,6 +13,12 @@
 import type Database from "better-sqlite3";
 import { openDatabase } from "./db";
 import type { Entry } from "../scraper/entry";
+import {
+  computeHealthSummary,
+  type HealthLead,
+  type HealthSummary,
+  type HealthTile,
+} from "./health-summary";
 
 export type PlaceStage = "found" | "done";
 
@@ -136,6 +142,11 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS places_job_stage ON places (job_id, stage);
   CREATE INDEX IF NOT EXISTS tiles_job_status ON tiles (job_id, status);
+  -- Counts that cannot be recovered from the rows themselves (Run Health Summary).
+  CREATE TABLE IF NOT EXISTS job_counters (
+    job_id TEXT PRIMARY KEY,
+    duplicates_skipped INTEGER NOT NULL DEFAULT 0
+  );
 `;
 
 /** Stable dedupe key: Google's feature id, then link, then title+coords. */
@@ -302,7 +313,43 @@ export class ScanStore {
         ++this.seq + Date.now() * 1000,
         new Date().toISOString()
       );
-    return res.changes > 0;
+    if (res.changes === 0) {
+      // INSERT OR IGNORE hit an existing place: count it for the health summary.
+      this.db
+        .prepare(
+          `INSERT INTO job_counters (job_id, duplicates_skipped) VALUES (?, 1)
+           ON CONFLICT (job_id) DO UPDATE SET duplicates_skipped = duplicates_skipped + 1`
+        )
+        .run(jobId);
+      return false;
+    }
+    return true;
+  }
+
+  /** Inputs for the Run Health Summary: finished and pending tiles, every lead's stage and fields. */
+  healthSummary(jobId: string): HealthSummary {
+    const tiles = this.db
+      .prepare(`SELECT status, results FROM tiles WHERE job_id = ? AND phase = 'base'`)
+      .all(jobId) as HealthTile[];
+    const rows = this.db
+      .prepare(`SELECT stage, entry_json FROM places WHERE job_id = ?`)
+      .all(jobId) as Array<{ stage: string; entry_json: string }>;
+    const leads: HealthLead[] = rows.map((r) => {
+      const e = JSON.parse(r.entry_json) as Partial<Entry>;
+      return {
+        stage: r.stage,
+        title: e.title ?? "",
+        address: e.address ?? "",
+        phone: e.phone ?? "",
+        webSite: e.webSite ?? "",
+        websitePhones: e.websitePhones ?? [],
+        websiteFetchStatus: e.websiteFetchStatus,
+      };
+    });
+    const dup = this.db
+      .prepare(`SELECT duplicates_skipped AS n FROM job_counters WHERE job_id = ?`)
+      .get(jobId) as { n: number } | undefined;
+    return computeHealthSummary(tiles, leads, dup?.n ?? 0);
   }
 
   completePlace(jobId: string, entry: Entry): void {
@@ -498,7 +545,7 @@ export class ScanStore {
 
   deleteJob(jobId: string): void {
     this.db.transaction(() => {
-      for (const t of ["keyword_plans", "tiles", "places"])
+      for (const t of ["keyword_plans", "tiles", "places", "job_counters"])
         this.db.prepare(`DELETE FROM ${t} WHERE job_id = ?`).run(jobId);
     })();
   }

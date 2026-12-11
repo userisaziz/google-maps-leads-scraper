@@ -18,6 +18,7 @@ import type {
   PluginInfo,
   PluginSettings,
   JobSummary,
+  HealthSummary,
   ResultsTable,
   ReviewStats,
   ScrapeRequest,
@@ -114,6 +115,7 @@ export const api = {
   pauseJob: (id: string): Promise<void> => callApi((a) => a.pauseJob(id)),
   resumeJob: (id: string): Promise<void> => callApi((a) => a.resumeJob(id)),
   getJobSummary: (id: string): Promise<JobSummary | null> => callApi((a) => a.getJobSummary(id)),
+  getJobHealth: (id: string): Promise<HealthSummary | null> => callApi((a) => a.getJobHealth(id)),
   getJobTiles: (id: string): Promise<TileRow[]> => callApi((a) => a.getJobTiles(id)),
   getResults: (jobId: string, page?: { limit?: number; offset?: number }): Promise<ResultsTable> =>
     callApi((a) => a.getResults(jobId, page)),

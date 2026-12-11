@@ -49,6 +49,7 @@ export type {
   PluginSettings,
   JobData,
   JobSummary,
+  HealthSummary,
   ProxyHealthInfo,
   ResultsTable,
   ReviewStats,

@@ -1,5 +1,6 @@
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import {
+  Activity,
   ChevronDown,
   ChevronRight,
   Download,
@@ -19,6 +20,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { HealthDialog } from "@/components/health-dialog";
 import { ResultsDialog } from "@/components/results-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -102,6 +104,7 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
   const deleteJob = useDeleteJob();
   const exportJob = useExportJob();
   const [resultsJob, setResultsJob] = useState<Job | null>(null);
+  const [healthJob, setHealthJob] = useState<Job | null>(null);
   const [reviewsTracked, setReviewsTracked] = useState<number | null>(null);
   const [resuming, setResuming] = useState<string | null>(null);
 
@@ -292,6 +295,9 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
             <IconButton title="Show on map" onClick={() => void showOnMap(job)}>
               <MapIcon className="h-3.5 w-3.5" />
             </IconButton>
+            <IconButton title="Data health" disabled={!hasLeads} onClick={() => setHealthJob(job)}>
+              <Activity className="h-3.5 w-3.5" />
+            </IconButton>
             <IconButton
               title="View results"
               disabled={!hasLeads}
@@ -451,6 +457,12 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <HealthDialog
+        jobId={healthJob?.id ?? null}
+        jobName={healthJob?.name ?? ""}
+        onClose={() => setHealthJob(null)}
+      />
 
       <ResultsDialog
         jobId={resultsJob?.id ?? null}

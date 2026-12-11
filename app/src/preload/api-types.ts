@@ -56,6 +56,20 @@ export interface JobSummary {
   withPhone: number;
 }
 
+/** Run Health Summary. Same shape as main/store/health-summary.ts (keep in step). */
+export interface HealthSummary {
+  tilesTotal: number;
+  tilesScanned: number;
+  avgResultsPerTile: number;
+  leadsTotal: number;
+  missingPhonePct: number;
+  missingWebsitePct: number;
+  duplicatesSkipped: number;
+  skippedLeads: number;
+  flaggedLeads: number;
+  completenessScore: number;
+}
+
 export interface TileRow {
   keyword: string;
   tile: number;
@@ -394,6 +408,7 @@ export interface ApiInterface {
   pauseJob(id: string): Promise<void>;
   resumeJob(id: string): Promise<void>;
   getJobSummary(id: string): Promise<JobSummary | null>;
+  getJobHealth(id: string): Promise<HealthSummary | null>;
   getJobTiles(id: string): Promise<TileRow[]>;
   getResults(id: string, page?: { limit?: number; offset?: number }): Promise<ResultsTable>;
   exportResults(id: string): Promise<string>;

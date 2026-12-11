@@ -409,6 +409,11 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     return scanStore?.summary(validId(id)) ?? null;
   });
 
+  /** Run Health Summary: data-quality numbers for one job (see docs/HEALTH-SUMMARY.md). */
+  ipcMain.handle("scrape:health", (_e, id: string) => {
+    return scanStore?.healthSummary(validId(id)) ?? null;
+  });
+
   /** Every tile of a job (for drawing a past/paused job on the map). */
   ipcMain.handle("scrape:tiles", (_e, id: string) => {
     return scanStore?.tiles(validId(id)) ?? [];

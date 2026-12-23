@@ -16,6 +16,8 @@ the section loses the line, not the argument.
   `https://raw.githubusercontent.com/userisaziz/google-maps-leads-scraper/main/assets/...` so one copy serves both the
   README and the site. Move them and the page goes grey.
 - `website/icon.png` — the favicon, referenced as `./icon.png`.
+- `website/kasaro-logo.svg` — the sponsor's lockup, also beside `index.html` for the same Pages reason, referenced as
+  `./kasaro-logo.svg`.
 
 ## Keep
 
@@ -53,6 +55,10 @@ every section shows its finished layout, and the static text in the estimator an
 - `#contact` is the **unsigned-build panel**: the macOS and Linux commands and the Windows SmartScreen steps, each copied
   from `README.md`. The audit form, its fields and `.ct-pair` are gone; the ring and hand behind the heading stayed.
 - `#offices` is **four screenshots** in a 3-column grid (the last cell spans two) instead of five stock photographs.
+- `#sponsor` (new, after `#inventory`) is a **paid placement** for the project's sponsor, not a feature of the app: one
+  `.m-card` plate with `kasaro-logo.svg`, Kasaro's own one-line description, and two links carrying `?ref=abdul` and
+  `rel="sponsored"`. It is the only band whose claims do not come from this repository — see the sponsor note in
+  `CREDITS.md`. Keep the disclosure line, and keep it out of the nav: the nav stays at six links.
 - `#watch` (new, after `#line`) is the scan recording: `assets/scan-tiles.gif` from raw.githubusercontent, a link to
   `scan-tiles.mp4`, and four counts from that run (52 searches, 5,200 results, 224 places, 106 s — README's table).
 - `#spec` (new, after `#security`) is the four strategy presets from `app/src/main/scraper/strategy.ts` and the 43 CSV

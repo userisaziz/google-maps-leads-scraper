@@ -33,8 +33,23 @@ from `raw.githubusercontent.com` because the Pages deploy publishes the `website
 
 `assets/screen-scrape.jpg` is also the `og:image`.
 
+`website/kasaro-logo.svg` is the sponsor's own lockup, taken from https://kasaro.com/brand.svg with their brand colours
+baked in (mark `#f36a4a`, wordmark `#24262c`) so the file stands alone in an `<img>`. It sits next to `index.html`
+because the Pages deploy publishes the `website/` folder only.
+
 No stock photography is used. The template's ten Unsplash photographs (five offices, five team portraits) were removed
 along with the sections that held them.
+
+## Sponsor (`#sponsor`)
+
+`#sponsor` is a paid placement, not a feature of the app. It is one plate between the hero and the count band, marked
+`rel="sponsored"` on both links, and the links carry the referral code `?ref=abdul`. The plate says so in its own note.
+
+- **The Kasaro figures** — "residential proxy IPs in 150+ countries, billed by the gigabyte" is Kasaro's own wording from
+  https://kasaro.com/. It is the only claim on this page that does not come from this repository, and the plate labels it
+  as theirs.
+- **The proxy field** — "one per line, health-checked before the job starts" is `app/src/renderer/components/scrape-config-panel.tsx`
+  (step 4 *Proxies*, its `ProxyIndicator`, and the hint under it). Nothing about the sponsor changes what the app does.
 
 ## Where the numbers came from
 

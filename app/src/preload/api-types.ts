@@ -96,6 +96,15 @@ export interface ResultsTable {
   total: number;
 }
 
+/** One saved lead as the live map draws it. Same shape as main/store/scan-store.ts LeadPoint. */
+export interface LeadPoint {
+  title: string;
+  lat: number;
+  lon: number;
+  hasEmail: boolean;
+  email: string;
+}
+
 export interface ScrapeRequest {
   name: string;
   keywords: string;
@@ -410,14 +419,22 @@ export interface ApiInterface {
   pauseCampaign(id: string): Promise<number>;
   resumeCampaign(id: string): Promise<number>;
   cancelCampaign(id: string): Promise<number>;
+  /** Rename a campaign; its chunks carry the name, so they all follow. Returns how many. */
+  renameCampaign(id: string, name: string): Promise<number>;
+  /** Delete a campaign with its chunks, their leads and checkpoints. Returns how many jobs. */
+  deleteCampaign(id: string): Promise<number>;
   getJobs(): Promise<Job[]>;
   deleteJob(id: string): Promise<void>;
+  /** Rename a job after it ran; its scan settings stay as they were. Returns the saved name. */
+  renameJob(id: string, name: string): Promise<string>;
   cancelJob(id: string): Promise<void>;
   pauseJob(id: string): Promise<void>;
   resumeJob(id: string): Promise<void>;
   getJobSummary(id: string): Promise<JobSummary | null>;
   getJobHealth(id: string): Promise<HealthSummary | null>;
   getJobTiles(id: string): Promise<TileRow[]>;
+  /** A past job's saved leads as map pins (capped), so opening it shows its points. */
+  getJobMarkers(id: string): Promise<LeadPoint[]>;
   getResults(id: string, page?: { limit?: number; offset?: number }): Promise<ResultsTable>;
   exportResults(id: string): Promise<string>;
   checkPlaywrightInstalled(): Promise<boolean>;

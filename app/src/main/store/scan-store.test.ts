@@ -68,6 +68,27 @@ describe.skipIf(!nativeAvailable)("ScanStore", () => {
     expect(s.placeKeys("j")).toEqual(new Set([placeKey(entry("a")), placeKey(entry("b"))]));
   });
 
+  it("gives a past job its saved leads as pins, skipping the ones without coordinates", () => {
+    const s = new ScanStore(":memory:");
+    s.addPlace("j", "k", entry("a", { emails: ["hi@a.ae"] }));
+    s.addPlace("j", "k", entry("b", { latitude: 0, longitude: 0 }));
+    s.addPlace("j", "k", entry("c"));
+    s.addPlace("other", "k", entry("d"));
+
+    expect(s.leadPoints("j", 10).map((p) => p.title)).toEqual(["Place a", "Place c"]);
+    expect(s.leadPoints("j", 10)[0]).toEqual({
+      title: "Place a",
+      lat: 25,
+      lon: 55,
+      hasEmail: true,
+      email: "hi@a.ae",
+    });
+    expect(s.leadPoints("j", 10)[1]).toMatchObject({ hasEmail: false, email: "" });
+    expect(s.leadPoints("j", 1)).toHaveLength(1); // the pin cap the live stream uses too
+    expect(s.leadPoints("other", 10).map((p) => p.title)).toEqual(["Place d"]);
+    expect(s.leadPoints("nobody", 10)).toEqual([]);
+  });
+
   it("finds a place another job already enriched, and nothing for unfinished or unrelated ones", () => {
     const s = new ScanStore(":memory:");
     const a = entry("a", { emails: ["hi@a.ae"], webSite: "https://a.ae" });

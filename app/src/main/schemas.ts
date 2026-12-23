@@ -98,6 +98,19 @@ export const GroupJobsSchema = z.object({
 
 export const JobIdSchema = z.string().uuid("Invalid job ID");
 
+/** Renaming after a job or campaign was created, with the limits its name was made under. */
+export const RenameJobSchema = z.object({
+  id: JobIdSchema,
+  name: z.string().trim().min(1, "Give the job a name").max(200),
+});
+
+export const CampaignIdSchema = z.string().uuid("Invalid campaign ID");
+
+export const RenameCampaignSchema = z.object({
+  id: CampaignIdSchema,
+  name: z.string().trim().min(1, "Give the campaign a name").max(150),
+});
+
 // ─── Duration parsing ───────────────────────────────────────────────────────
 
 export function parseDuration(s: string): number {

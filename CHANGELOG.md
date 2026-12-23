@@ -9,11 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-24
+
 ### Added
 - **GeoJSON export** — Built-in RFC 7946 (`WGS 84`) GeoJSON exporter for jobs, campaigns, auto-export and MCP, with **Export GeoJSON** buttons in New Scrape, Jobs and Campaigns. Leads without valid coordinates are omitted from GeoJSON output.
 - **Run Health Summary** — A data-quality report for any job: missing phones and websites, duplicates, unfinished leads and a completeness score. Shown in the data health panel in the Jobs view.
+- **Rename a job or a campaign** — A pencil on any row in the Jobs list renames it after it ran. A campaign carries its name on every chunk, so the Jobs list and the Campaigns view change together and the chunk labels stay. What a job was scanned with, and its leads, are never touched.
+- **Delete a campaign in one click** — Deleting a campaign now removes its chunks, their leads and their checkpoints together, instead of one job at a time. A chunk that is still working is stopped first. **Ungroup** still keeps the jobs.
 
 ### Fixed
+- **Show on map shows the job.** Opening a job from Jobs centered on nothing and drew no pins: the leads saved in its checkpoint were never loaded, and the settings form stayed open across the map. Opening a job now draws its saved leads (up to the same 5,000 pins a live run shows), fits the map to the area it scanned, and folds the settings away into a rail with buttons to open them again or start a new scan.
 - **Resuming a job shows its settings.** Opening or resuming a job from Jobs left the New Scan form empty (with the default Dubai centre). The form now fills with what the job was started with: name, keywords, centre, radius, strategy, language and the rest.
 - **macOS updates.** Checking for updates on a Mac downloaded the new version and then failed with "did not pass validation: code has no resources". The builds are not code-signed, and macOS refuses to install an unsigned update. The app now says a new version is available and opens its download page, so you replace the app yourself.
 

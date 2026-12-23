@@ -3,9 +3,9 @@
  * map and the live panel render. Module-level (not component state) so the
  * view survives navigation; updates are coalesced to one notify per frame.
  *
- * It can also show any past job: `openJob()` loads its persisted tiles and
- * totals from the checkpoint DB, so paused/interrupted jobs look exactly like
- * they did when they stopped, and Resume continues from there.
+ * It can also show any past job: `openJob()` loads its persisted tiles, saved
+ * leads and totals from the checkpoint DB, so paused/interrupted jobs look
+ * exactly like they did when they stopped, and Resume continues from there.
  */
 import { useSyncExternalStore } from "react";
 import { api, onEvent, type Job, type JobSummary } from "@/lib/wails";
@@ -218,7 +218,11 @@ export function trackJob(jobId: string, name = ""): void {
  * and keep tracking it so a Resume streams into the same view.
  */
 export async function openJob(job: Job): Promise<void> {
-  const [tiles, summary] = await Promise.all([api.getJobTiles(job.id), api.getJobSummary(job.id)]);
+  const [tiles, summary, markers] = await Promise.all([
+    api.getJobTiles(job.id),
+    api.getJobSummary(job.id),
+    api.getJobMarkers(job.id),
+  ]);
   const map = new Map<string, LiveTile>();
   const planned: Record<string, number> = {};
   for (const t of tiles) {
@@ -239,12 +243,16 @@ export async function openJob(job: Job): Promise<void> {
     config: job.data ?? null,
     plannedByKeyword: planned,
     tiles: map,
+    leads: markers,
     summary,
     doneAtStart: baseTileProgress(map).done,
   };
+  const saved = summary?.places ?? 0;
   pushLog(
     "info",
-    `Opened “${job.name || "Untitled"}” (${job.status}), ${summary?.places ?? 0} leads saved`
+    `Opened “${job.name || "Untitled"}” (${job.status}), ${saved} leads saved` +
+      // Leads with no coordinates, or past the pin cap, are counted but not drawn.
+      (markers.length < saved ? `, ${markers.length} on the map` : "")
   );
   commit();
 }

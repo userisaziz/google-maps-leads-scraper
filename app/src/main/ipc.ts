@@ -13,12 +13,19 @@ import { ScanStore } from "./store/scan-store";
 import { CSV_HEADERS, entryToCsvRow, type Entry } from "./scraper/entry";
 import { escapeCsvField } from "./scraper/csv-writer";
 import { hasSystemChrome } from "./scraper/browser";
-import { JobIdSchema } from "./schemas";
 import { buildJob } from "./jobs-service";
 import { CampaignService } from "./campaign-service";
 import { fileStem, writeCampaignCsv, writeCampaignGeoJson } from "./campaign-export";
 import { searchBoundaries } from "./geo-search";
-import { AreaCampaignStartSchema, CampaignStartSchema, GroupJobsSchema } from "./schemas";
+import {
+  AreaCampaignStartSchema,
+  CampaignIdSchema,
+  CampaignStartSchema,
+  GroupJobsSchema,
+  JobIdSchema,
+  RenameCampaignSchema,
+  RenameJobSchema,
+} from "./schemas";
 import { CampaignStore } from "./store/campaigns";
 import { SATURATION_MIN_IN_TILE } from "./scraper/grid-scan";
 import { MAX_RESULTS_PER_SEARCH } from "./scraper/search-job";
@@ -49,6 +56,12 @@ const REVIEWS_DB_PATH = path.join(DATA_DIR, "reviews.db");
 const SCAN_DB_PATH = path.join(DATA_DIR, "scan.db");
 const PLUGINS_PATH = path.join(DATA_DIR, "plugins.json");
 const EXPORTS_FOLDER = path.join(DATA_DIR, "exports");
+
+/**
+ * Pins drawn for a past job, so opening it from Jobs shows its leads without
+ * copying a 100k-lead checkpoint across IPC. Matches MAX_LEADS in the renderer.
+ */
+const MAX_LEAD_POINTS = 5000;
 
 let jobStore: JobStore | null = null;
 let telemetry: SelectorTelemetry | null = null;
@@ -283,6 +296,17 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
   // Blocked jobs waiting for their cooldown resume on their own.
   engine.restoreResumeTimers();
 
+  /** Take a job out for good: stop it, then drop its row, checkpoint and files. */
+  function removeJob(id: string): void {
+    if (!jobStore) return;
+    engine?.cancel(id);
+    jobStore.delete(id);
+    scanStore?.deleteJob(id);
+    for (const f of [`${id}.csv`, `${id}.tiles.jsonl`])
+      fs.rmSync(path.join(DATA_FOLDER, f), { force: true });
+    log.info(`Job ${id} deleted`);
+  }
+
   // A campaign is one big area scanned as several jobs; the engine's queue
   // runs them one after another (or as many at once as the user allows).
   const campaignStore = new CampaignStore(DB_PATH);
@@ -309,6 +333,7 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     pause: (id) => engine!.pause(id),
     resume: (id) => engine!.resume(id),
     cancel: (id) => engine!.cancel(id),
+    deleteJob: (id) => removeJob(id),
   });
 
   // ─── Scraping ───────────────────────────────────────────────────────────────
@@ -405,6 +430,20 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
   ipcMain.handle("campaign:resume", (_e, id: string) => campaigns.resume(String(id)));
   ipcMain.handle("campaign:cancel", (_e, id: string) => campaigns.cancel(String(id)));
 
+  /** Rename a campaign; every chunk carries the name, so they all follow. */
+  ipcMain.handle("campaign:rename", (_e, id: unknown, name: unknown) => {
+    const parsed = RenameCampaignSchema.safeParse({ id, name });
+    if (!parsed.success) throw new Error(parsed.error.issues.map((i) => i.message).join("; "));
+    return campaigns.rename(parsed.data.id, parsed.data.name);
+  });
+
+  /** Delete a campaign with its chunks and their leads — one click instead of chunk by chunk. */
+  ipcMain.handle("campaign:delete", (_e, id: unknown) => {
+    const parsed = CampaignIdSchema.safeParse(id);
+    if (!parsed.success) throw new Error("Invalid campaign ID");
+    return campaigns.deleteCampaign(parsed.data);
+  });
+
   const validId = (id: unknown): string => {
     const parsed = JobIdSchema.safeParse(id);
     if (!parsed.success) throw new Error("Invalid job ID");
@@ -444,21 +483,26 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     return scanStore?.tiles(validId(id)) ?? [];
   });
 
+  /** A job's saved leads as map pins, so opening a past job shows its points. */
+  ipcMain.handle("scrape:markers", (_e, id: string) => {
+    return scanStore?.leadPoints(validId(id), MAX_LEAD_POINTS) ?? [];
+  });
+
+  /** Rename a job after it ran; the scan settings it was started with stay put. */
+  ipcMain.handle("scrape:rename", (_e, id: unknown, name: unknown) => {
+    const parsed = RenameJobSchema.safeParse({ id, name });
+    if (!parsed.success) throw new Error(parsed.error.issues.map((i) => i.message).join("; "));
+    if (!jobStore?.rename(parsed.data.id, parsed.data.name)) throw new Error("Job not found");
+    return parsed.data.name;
+  });
+
   ipcMain.handle("scrape:jobs", () => {
     if (!jobStore) return [];
     return jobStore.all();
   });
 
   ipcMain.handle("scrape:delete", (_e, id: string) => {
-    if (!jobStore) return;
-    const parsed = JobIdSchema.safeParse(id);
-    if (!parsed.success) throw new Error("Invalid job ID");
-    if (engine) engine.cancel(id);
-    jobStore.delete(id);
-    scanStore?.deleteJob(id);
-    for (const f of [`${id}.csv`, `${id}.tiles.jsonl`])
-      fs.rmSync(path.join(DATA_FOLDER, f), { force: true });
-    log.info(`Job ${id} deleted`);
+    removeJob(validId(id));
   });
 
   ipcMain.handle("scrape:results", (_e, id: string, page?: { limit?: number; offset?: number }) => {

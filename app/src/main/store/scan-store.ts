@@ -94,6 +94,15 @@ export interface JobSummary {
   withPhone: number;
 }
 
+/** One saved lead as the live map draws it. */
+export interface LeadPoint {
+  title: string;
+  lat: number;
+  lon: number;
+  hasEmail: boolean;
+  email: string;
+}
+
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS keyword_plans (
     job_id TEXT NOT NULL,
@@ -434,6 +443,36 @@ export class ScanStore {
       .prepare("SELECT entry_json FROM places WHERE job_id = ? ORDER BY seq LIMIT ? OFFSET ?")
       .all(jobId, opts.limit ?? -1, opts.offset ?? 0) as Array<{ entry_json: string }>;
     return rows.map((r) => JSON.parse(r.entry_json) as Entry);
+  }
+
+  /**
+   * A job's saved leads as map pins, for showing a past job the way its live run
+   * looked. Only the pin fields come out of SQLite: reading every column of a
+   * 100k-lead job to draw dots would be wasteful. Leads with no usable
+   * coordinates are left out, exactly as the live stream leaves them out.
+   */
+  leadPoints(jobId: string, limit: number): LeadPoint[] {
+    const rows = this.db
+      .prepare(
+        `SELECT title, lat, lon,
+                COALESCE(json_extract(entry_json, '$.emails[0]'), '') AS email
+         FROM places
+         WHERE job_id = ? AND lat <> 0 AND lon <> 0
+         ORDER BY seq LIMIT ?`
+      )
+      .all(jobId, limit) as Array<{
+      title: string;
+      lat: number;
+      lon: number;
+      email: string;
+    }>;
+    return rows.map((r) => ({
+      title: r.title,
+      lat: r.lat,
+      lon: r.lon,
+      hasEmail: r.email !== "",
+      email: r.email,
+    }));
   }
 
   /**

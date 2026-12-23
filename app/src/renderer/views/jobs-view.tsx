@@ -11,6 +11,7 @@ import {
   Map as MapIcon,
   MessageSquare,
   Pause,
+  Pencil,
   Play,
   Plus,
   RefreshCw,
@@ -51,6 +52,9 @@ import type { View } from "@/lib/navigation";
 import { relativeTime, truncate } from "@/lib/utils";
 
 export const RESUMABLE = new Set(["paused", "interrupted", "failed", "cancelled"]);
+
+/** What the rename dialog edits: one job, or a campaign (which renames its chunks too). */
+type RenameTarget = { kind: "job" | "campaign"; id: string; label: string };
 
 export function StatusBadge({ status }: { status: string }) {
   // Colour carries the state: green done, blue live, orange stuck, red failed.
@@ -157,6 +161,36 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
   const [groupOpen, setGroupOpen] = useState(false);
   const [groupName, setGroupName] = useState("");
   const [grouping, setGrouping] = useState(false);
+
+  // Renaming after the fact, for a job or a campaign, through one dialog.
+  const [renameTarget, setRenameTarget] = useState<RenameTarget | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [renaming, setRenaming] = useState(false);
+  const openRename = (target: RenameTarget) => {
+    setRenameValue(target.label);
+    setRenameTarget(target);
+  };
+  const confirmRename = async () => {
+    if (!renameTarget) return;
+    const title = renameValue.trim();
+    if (!title) return;
+    setRenaming(true);
+    try {
+      if (renameTarget.kind === "campaign") await api.renameCampaign(renameTarget.id, title);
+      else await api.renameJob(renameTarget.id, title);
+      toast.success(
+        `${renameTarget.kind === "campaign" ? "Campaign" : "Job"} renamed to “${title}”`
+      );
+      setRenameTarget(null);
+      void queryClient.invalidateQueries({ queryKey: ["jobs"] });
+      void queryClient.invalidateQueries({ queryKey: ["campaigns"] });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRenaming(false);
+    }
+  };
+
   // Only jobs that are not in a campaign yet can be picked.
   const groupable = (jobs ?? []).filter((j) => !j.data?.campaign_id);
   const toggleSelected = (id: string) =>
@@ -294,6 +328,16 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
                 Resume
               </Button>
             )}
+            {/* A campaign chunk is listed by its chunk label, so it is renamed
+                from the campaign row instead. */}
+            {!nested && (
+              <IconButton
+                title="Rename job"
+                onClick={() => openRename({ kind: "job", id: job.id, label: job.name })}
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </IconButton>
+            )}
             <IconButton title="Show on map" onClick={() => void showOnMap(job)}>
               <MapIcon className="h-3.5 w-3.5" />
             </IconButton>
@@ -426,6 +470,7 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
                         onToggle={() => toggleCampaign(row.id)}
                         renderJob={(j) => renderJob(j, true)}
                         summaryOf={(j) => summaryOf(jobIndex.get(j.id) ?? 0)}
+                        onRename={openRename}
                       />
                     )
                   )}
@@ -467,6 +512,40 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={!!renameTarget} onOpenChange={(o) => !renaming && !o && setRenameTarget(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {renameTarget?.kind === "campaign" ? "Rename campaign" : "Rename job"}
+            </DialogTitle>
+            <DialogDescription>
+              {renameTarget?.kind === "campaign"
+                ? "Every chunk carries the campaign's name, so the Jobs list and the Campaigns view change together. Chunk labels stay as they are."
+                : "Only the name changes. What the job was scanned with, and its leads, stay as they were."}
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            autoFocus
+            aria-label="New name"
+            value={renameValue}
+            onChange={(e) => setRenameValue(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && renameValue.trim() && void confirmRename()}
+          />
+          <DialogFooter>
+            <Button variant="ghost" disabled={renaming} onClick={() => setRenameTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={renaming || renameValue.trim().length === 0}
+              onClick={() => void confirmRename()}
+            >
+              {renaming ? <Loader2 className="motion-safe:animate-spin" /> : <Pencil />}
+              Save
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <HealthDialog
         jobId={healthJob?.id ?? null}
         jobName={healthJob?.name ?? ""}
@@ -489,12 +568,14 @@ function CampaignRows({
   onToggle,
   renderJob,
   summaryOf,
+  onRename,
 }: {
   row: Extract<JobRow, { kind: "campaign" }>;
   open: boolean;
   onToggle: () => void;
   renderJob: (job: Job) => React.ReactNode;
   summaryOf: (job: Job) => JobSummary | null | undefined;
+  onRename: (target: RenameTarget) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const queryClient = useQueryClient();
@@ -504,6 +585,22 @@ function CampaignRows({
     try {
       const n = await api.ungroupCampaign(row.id);
       toast.success(`Ungrouped ${n} job${n === 1 ? "" : "s"}`);
+      void queryClient.invalidateQueries({ queryKey: ["jobs"] });
+      void queryClient.invalidateQueries({ queryKey: ["campaigns"] });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  /** Delete the campaign with every chunk of it, leads included: one click, not one per chunk. */
+  const removeCampaign = async () => {
+    const count = row.jobs.length;
+    if (!window.confirm(`Delete “${row.name}” and its ${count} chunks, leads included?`)) return;
+    setBusy(true);
+    try {
+      const n = await api.deleteCampaign(row.id);
+      toast.success(`Deleted the campaign and ${n} job${n === 1 ? "" : "s"}`);
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
       void queryClient.invalidateQueries({ queryKey: ["campaigns"] });
     } catch (err) {
@@ -607,6 +704,13 @@ function CampaignRows({
                 Resume all
               </Button>
             )}
+            <IconButton
+              title="Rename the campaign"
+              disabled={busy}
+              onClick={() => onRename({ kind: "campaign", id: row.id, label: row.name })}
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </IconButton>
             <IconButton title="Ungroup these jobs" disabled={busy} onClick={() => void ungroup()}>
               <Ungroup className="h-3.5 w-3.5" />
             </IconButton>
@@ -620,6 +724,14 @@ function CampaignRows({
                 <Square className="h-3.5 w-3.5" />
               </IconButton>
             )}
+            <IconButton
+              title="Delete the campaign and its chunks"
+              danger
+              disabled={busy}
+              onClick={() => void removeCampaign()}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </IconButton>
           </div>
         </TableCell>
       </TableRow>

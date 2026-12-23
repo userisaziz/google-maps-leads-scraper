@@ -3,7 +3,7 @@ import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
 import markerIcon from "leaflet/dist/images/marker-icon.png";
 import markerShadow from "leaflet/dist/images/marker-shadow.png";
 import "leaflet/dist/leaflet.css";
-import { Grid } from "lucide-react";
+import { Grid, PanelLeftOpen, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Circle, MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { toast } from "sonner";
@@ -17,7 +17,7 @@ import {
   type ScrapeFormState,
 } from "@/components/scrape-config-panel";
 import { useExportJob, useExportJobGeoJson, useJobs, useStartScrape } from "@/hooks/use-jobs";
-import { trackJob, useLiveScan } from "@/lib/live-scan";
+import { clearLiveScan, trackJob, useLiveScan } from "@/lib/live-scan";
 import { api } from "@/lib/wails";
 import { formFromJob } from "@/lib/job-form";
 import { useMapPalette } from "@/lib/map-palette";
@@ -48,6 +48,9 @@ function ClickHandler({ onClick }: { onClick: (lat: number, lon: number) => void
   });
   return null;
 }
+
+/** Jobs in these states are opened to be looked at, so the settings rail folds away. */
+const INSPECTED = new Set(["completed", "paused", "interrupted", "failed", "cancelled"]);
 
 interface MapViewProps {
   onNavigate: (view: View) => void;
@@ -92,15 +95,31 @@ export function MapView(_props: MapViewProps) {
   }, [live.jobId, live.jobName, live.config]);
   const palette = useMapPalette();
   const liveActive = live.jobId !== null;
+
+  // Opening a finished job is about what it found, not about setting a scan up,
+  // so the settings rail folds away and gives the map its width. Once per job:
+  // a manual reopen is not undone by the next status tick.
+  const [panelOpen, setPanelOpen] = useState(true);
+  const foldedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!live.jobId || !INSPECTED.has(live.status) || foldedFor.current === live.jobId) return;
+    foldedFor.current = live.jobId;
+    setPanelOpen(false);
+  }, [live.jobId, live.status]);
+  const startNewScrape = useCallback(() => {
+    clearLiveScan();
+    setPanelOpen(true);
+  }, []);
   const exportJob = useExportJob();
   const exportJobGeoJson = useExportJobGeoJson();
   const [resultsFor, setResultsFor] = useState<{ id: string; name: string } | null>(null);
 
-  // The live board docks beside the map and changes its width: tell Leaflet.
+  // The live board and the settings rail dock beside the map and change its
+  // width: tell Leaflet.
   useEffect(() => {
     const id = requestAnimationFrame(() => mapRef.current?.invalidateSize());
     return () => cancelAnimationFrame(id);
-  }, [liveActive]);
+  }, [liveActive, panelOpen]);
 
   // Bring the job's area into view once per job (new, resumed or opened from
   // Jobs). The panels are docked beside the map, so only a small margin.
@@ -220,13 +239,24 @@ export function MapView(_props: MapViewProps) {
   return (
     <div className="flex h-full w-full">
       {/* Route column: the scan's settings, docked */}
-      <ScrapeConfigPanel
-        form={form}
-        onChange={patch}
-        onSubmit={handleStart}
-        starting={startScrape.isPending}
-        running={live.status === "running" || live.status === "pending"}
-      />
+      {panelOpen ? (
+        <ScrapeConfigPanel
+          form={form}
+          onChange={patch}
+          onSubmit={handleStart}
+          starting={startScrape.isPending}
+          running={live.status === "running" || live.status === "pending"}
+        />
+      ) : (
+        <div className="flex w-11 shrink-0 flex-col items-center gap-1 border-r bg-background py-3">
+          <RailButton title="Show scan settings" onClick={() => setPanelOpen(true)}>
+            <PanelLeftOpen className="h-4 w-4" />
+          </RailButton>
+          <RailButton title="Start a new scrape" onClick={startNewScrape}>
+            <Plus className="h-4 w-4" />
+          </RailButton>
+        </div>
+      )}
 
       {/* The map */}
       <div className="relative min-w-0 flex-1">
@@ -305,5 +335,28 @@ export function MapView(_props: MapViewProps) {
         onClose={() => setResultsFor(null)}
       />
     </div>
+  );
+}
+
+/** One control on the collapsed settings rail, standing in for the panel it folds away. */
+function RailButton({
+  title,
+  onClick,
+  children,
+}: {
+  title: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      onClick={onClick}
+      className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-[var(--radius-control)] text-muted-foreground transition-colors duration-[var(--dur-micro)] hover:bg-[var(--color-fill-1)] hover:text-foreground"
+    >
+      {children}
+    </button>
   );
 }

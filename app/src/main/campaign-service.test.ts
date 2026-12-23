@@ -445,6 +445,7 @@ describe("CampaignService.group and ungroup", () => {
     }));
     const records = new Map<string, CampaignRecord>();
     const calls: string[] = [];
+    const deleted: string[] = [];
     const ports: CampaignPorts = {
       jobs: {
         all: () => jobs,
@@ -463,13 +464,20 @@ describe("CampaignService.group and ungroup", () => {
       pause: (id) => void calls.push(`pause ${id}`),
       resume: (id) => (calls.push(`resume ${id}`), true),
       cancel: (id) => void calls.push(`cancel ${id}`),
+      deleteJob: (id) => {
+        deleted.push(id);
+        jobs.splice(
+          jobs.findIndex((j) => j.id === id),
+          1
+        );
+      },
       store: {
         put: (r) => void records.set(r.id, r),
         get: (id) => records.get(id),
         delete: (id) => void records.delete(id),
       },
     };
-    return { svc: new CampaignService(ports), jobs, records, calls };
+    return { svc: new CampaignService(ports), jobs, records, calls, deleted, ports };
   }
 
   it("gives the jobs a shared campaign id, a chunk name and a position, and starts nothing", () => {
@@ -540,8 +548,58 @@ describe("CampaignService.group and ungroup", () => {
     expect(() => svc.group(["a", "b"], "Again")).not.toThrow();
   });
 
+  it("renaming relabels every chunk and the record, and keeps what they were scanned with", () => {
+    const { svc, jobs, records } = groupApp();
+    const { campaignId } = svc.group(["a", "b"], "Temp");
+
+    expect(svc.rename(campaignId, "  Riyadh cafes  ")).toBe(2);
+    expect(jobs[0]!.data).toMatchObject({
+      campaign_name: "Riyadh cafes",
+      campaign_chunk: "Cafes in A", // the chunk's own label is not the campaign name
+      keywords: ["cafe", "coffee"],
+      strategy: "quick",
+    });
+    expect(jobs[0]!.name).toBe("Cafes in A"); // the job keeps its own name
+    expect(jobs[1]!.data.campaign_name).toBe("Riyadh cafes");
+    expect(records.get(campaignId)!.name).toBe("Riyadh cafes");
+    expect(svc.list().map((c) => c.name)).toEqual(["Riyadh cafes"]);
+    // The chunk the third job never joined stays independent.
+    expect(jobs[2]!.data.campaign_id).toBeUndefined();
+  });
+
+  it("renaming refuses an empty name and a campaign that is no longer there", () => {
+    const { svc } = groupApp();
+    const { campaignId } = svc.group(["a", "b"], "Temp");
+    expect(() => svc.rename(campaignId, "   ")).toThrow(/name/i);
+    expect(svc.ungroup(campaignId)).toBe(2);
+    expect(() => svc.rename(campaignId, "Late")).toThrow(/no longer exists/i);
+  });
+
+  it("deleting a campaign stops the chunks that are working and removes all of them", () => {
+    const { svc, jobs, records, calls, deleted } = groupApp();
+    const { campaignId } = svc.group(["a", "b", "c"], "Temp");
+    jobs[0]!.status = "running";
+    jobs[1]!.status = "paused";
+
+    expect(svc.deleteCampaign(campaignId)).toBe(3);
+    expect(calls).toEqual(["cancel a", "cancel b"]); // the finished chunk needs no stop
+    expect(deleted).toEqual(["a", "b", "c"]);
+    expect(jobs).toEqual([]);
+    expect(records.size).toBe(0);
+    expect(svc.list()).toEqual([]);
+  });
+
   it("explains when the app cannot group", () => {
     const app = areaApp(); // its jobs port has no get/patch
     expect(() => new CampaignService(app.ports).group(["x", "y"], "N")).toThrow(/not available/i);
+    expect(() => new CampaignService(app.ports).rename("c", "N")).toThrow(/not available/i);
+  });
+
+  it("explains when the app cannot delete jobs", () => {
+    const app = groupApp();
+    const { campaignId } = app.svc.group(["a", "b"], "Temp");
+    const noDelete = new CampaignService({ ...app.ports, deleteJob: undefined });
+    expect(() => noDelete.deleteCampaign(campaignId)).toThrow(/not available/i);
+    expect(app.deleted).toEqual([]); // nothing was removed on the way to failing
   });
 });

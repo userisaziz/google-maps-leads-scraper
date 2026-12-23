@@ -155,6 +155,11 @@ export class JobStore {
     this.db.prepare("UPDATE jobs SET status = ? WHERE id = ?").run(status, id);
   }
 
+  /** Give a job a new name. False when there is no such job. */
+  rename(id: string, name: string): boolean {
+    return this.db.prepare("UPDATE jobs SET name = ? WHERE id = ?").run(name, id).changes > 0;
+  }
+
   /**
    * Update the job's data field (e.g. to record failure_reason).
    */

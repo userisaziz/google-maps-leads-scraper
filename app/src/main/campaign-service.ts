@@ -62,6 +62,8 @@ export interface CampaignPorts {
   pause(jobId: string): void;
   resume(jobId: string): boolean;
   cancel(jobId: string): void;
+  /** Remove a job with its leads and checkpoint. Needed to delete a whole campaign. */
+  deleteJob?(jobId: string): void;
   /** Where a campaign's area outline is kept. */
   store?: {
     put(rec: CampaignRecord): void;
@@ -466,6 +468,43 @@ export class CampaignService {
         campaign_chunk: undefined,
         campaign_index: undefined,
       });
+    this.ports.store?.delete?.(campaignId);
+    return children.length;
+  }
+
+  /**
+   * Rename a campaign after it was made. The name is carried by every chunk —
+   * that is what the Jobs list and the Campaigns view read — and mirrored on the
+   * outline record, so both are updated. Returns how many chunks were relabelled.
+   */
+  rename(campaignId: string, name: string): number {
+    const title = name?.trim();
+    if (!title) throw new Error("Give the campaign a name");
+    const jobs = this.ports.jobs;
+    if (!jobs.patch) throw new Error("Renaming a campaign is not available here");
+    const children = this.children(campaignId);
+    if (children.length === 0) throw new Error("This campaign no longer exists");
+    for (const job of children) jobs.patch(job.id, { campaign_name: title });
+    const rec = this.ports.store?.get?.(campaignId);
+    if (rec) this.ports.store!.put({ ...rec, name: title });
+    return children.length;
+  }
+
+  /**
+   * Delete a campaign along with its chunks, their leads and checkpoints: the
+   * one click the Jobs list lacked, where a campaign could only be deleted chunk
+   * by chunk. Ungroup keeps the jobs, this does not. Returns how many went.
+   */
+  deleteCampaign(campaignId: string): number {
+    if (!this.ports.deleteJob) throw new Error("Deleting a campaign is not available here");
+    const children = this.children(campaignId);
+    for (const job of children) {
+      // A chunk that is still working is stopped before its rows go, as deleting
+      // a single job does.
+      if (LIVE.has(job.status) || job.status === "paused" || job.status === "interrupted")
+        this.ports.cancel(job.id);
+      this.ports.deleteJob(job.id);
+    }
     this.ports.store?.delete?.(campaignId);
     return children.length;
   }

@@ -10,6 +10,10 @@
 [![Release](https://img.shields.io/github/v/release/userisaziz/google-maps-leads-scraper)](https://github.com/userisaziz/google-maps-leads-scraper/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
+**Sponsored by**
+
+[<img src="assets/kasaro-logo.png" width="168" height="42" alt="Kasaro — residential proxies" />](https://kasaro.com/?ref=abdul)
+
 [![Launch video: find every business, tile by tile](assets/launch-video-poster.jpg)](https://youtu.be/yD84kDkaM4c)
 
 </div>
@@ -256,6 +260,12 @@ Run the tests with `npm test`, and typecheck, lint or package with the scripts i
 ## Support
 
 The app is free and open source. If it saves you time, you can [buy me a coffee](https://buymeacoffee.com/azizadnan3p) to support development.
+
+### Sponsored by Kasaro
+
+[**Kasaro**](https://kasaro.com/?ref=abdul) sells residential proxy IPs in 150+ countries, billed by the gigabyte. A long grid does hit Google's rate limits: whatever you paste into **New Scrape → Proxies** is health-checked one by one before the job starts, and rotating them is what keeps a wide scan running.
+
+The banner at the top of this README and the plate on the [website](https://userisaziz.github.io/google-maps-leads-scraper/) are sponsored placements, and every link to them carries the referral code `?ref=abdul`. Kasaro's figures are their own claims from kasaro.com. They have no say in the app, its code, or what it scans.
 
 ## Credits
 

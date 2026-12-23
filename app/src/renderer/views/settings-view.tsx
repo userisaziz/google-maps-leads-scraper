@@ -1,6 +1,7 @@
 import { Check, Download, FolderOpen, Loader2, Moon, RefreshCw, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import kasaroMark from "@/assets/kasaro-mark.svg";
 import { PluginsSettings } from "@/components/plugins-settings";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -376,6 +377,20 @@ export function SettingsView() {
 
           <p className="pb-2 text-center text-xs text-muted-foreground">
             Google Maps Leads Scraper {appInfo.version ?? ""}
+          </p>
+          {/* Sponsored placement. The referral code is what funds the listing, so it stays visible in the title. */}
+          <p className="flex items-center justify-center gap-1.5 pb-2 text-center text-xs text-muted-foreground">
+            Sponsored by
+            <a
+              href="https://kasaro.com/?ref=abdul"
+              target="_blank"
+              rel="noreferrer sponsored"
+              title="Kasaro residential proxies — referral link"
+              className="inline-flex items-center gap-1.5 font-medium text-foreground hover:underline"
+            >
+              <img src={kasaroMark} alt="" width={14} height={14} className="h-3.5 w-3.5" />
+              Kasaro
+            </a>
           </p>
         </div>
       </div>

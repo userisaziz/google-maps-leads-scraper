@@ -252,6 +252,28 @@ main > [data-8b-section] { overflow-x: clip; }
 @keyframes inventory-settle { from { transform: translateX(48px); clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 }
 </style>
+<style data-8b-part="section:sponsor">
+@layer sections {
+#sponsor { padding: 0 var(--space-1) 15svh; }
+#sponsor .sp-plate { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px 34px; align-items: center; max-width: 1180px; margin-left: 1.6vw; padding: 26px 28px 28px; }
+#sponsor .sp-brand { display: flex; flex-direction: column; gap: 10px; }
+#sponsor .sp-label { text-transform: uppercase; letter-spacing: .1em; }
+#sponsor .sp-logo { display: inline-flex; border-radius: 10px; }
+#sponsor .sp-logo img { width: 148px; height: 37px; }
+#sponsor .sp-copy { color: var(--color-4); max-width: 44em; }
+#sponsor .sp-copy b { font-weight: 600; color: var(--color-2); }
+#sponsor .sp-note { grid-column: 1 / -1; }
+@media (max-width: 900px) {
+  #sponsor .sp-plate { grid-template-columns: 1fr; gap: 18px; }
+  #sponsor .sp-brand { flex-direction: row; align-items: center; gap: 18px; }
+}
+@media (max-width: 760px) {
+  #sponsor { padding-bottom: 12svh; }
+  #sponsor .sp-plate { --card-cut: 18px; margin-left: 0; padding: 20px 20px 22px; }
+  #sponsor .sp-brand { flex-direction: column; align-items: flex-start; gap: 12px; }
+}
+}
+</style>
 <style data-8b-part="section:line">
 @layer sections {
 #line { position: relative; padding: 18svh var(--space-1) 15svh; background: var(--color-2); color: var(--color-3); overflow-x: clip; }
@@ -700,6 +722,21 @@ if (matchMedia('(prefers-reduced-motion: no-preference)').matches && CSS.support
     <li class="inv-item" style="--inventory-shift: .1"><span class="rule"></span><div class="inv-row"><h3 class="m-text-8">Written down as it goes</h3><p class="m-text">Every tile, place and keyword plan is committed the moment it finishes. Pause, quit or crash and Resume starts at the next tile, not at the beginning.</p></div></li>
     <li class="inv-item" style="--inventory-shift: -.05"><span class="rule"></span><div class="inv-row"><h3 class="m-text-8">CSV or GeoJSON, yours</h3><p class="m-text">Export the columns you want, or the same leads as GeoJSON points for QGIS and other map tools. Nothing leaves your machine: the data sits in <span class="m-code">~/.gmaps-scraper</span>, which Settings opens for you.</p></div></li>
   </ul>
+</section>
+
+<!-- sponsor: a paid placement, kept to one plate. The logo is kasaro.com's own lockup (CREDITS.md); the referral code rides in the link. -->
+<section id="sponsor" data-8b-section="sponsor" aria-labelledby="sponsor-title">
+  <div class="sp-plate m-card" data-8b-motion="cut" style="--motion-cut-from: 120px">
+    <div class="sp-brand">
+      <p class="m-text-7 sp-label" id="sponsor-title">Sponsored by</p>
+      <a class="sp-logo" href="https://kasaro.com/?ref=abdul" target="_blank" rel="sponsored noopener">
+        <img src="./kasaro-logo.svg" width="872" height="217" alt="Kasaro" decoding="async">
+      </a>
+    </div>
+    <p class="m-text sp-copy">Residential proxy IPs in 150+ countries, billed by the gigabyte. <b>New Scrape &rarr; Proxies</b> takes them one per line and health-checks each before a job starts, so a long grid keeps running when Google pushes back.</p>
+    <a class="m-btn-3" href="https://kasaro.com/?ref=abdul" target="_blank" rel="sponsored noopener"><span class="m-btn__label">Open Kasaro</span><span class="m-btn__dot" aria-hidden="true"></span></a>
+    <p class="m-text-4 sp-note">Sponsored placement. Both links carry a referral code. The figures about Kasaro are their own, from kasaro.com.</p>
+  </div>
 </section>
 
 <!-- line: a large number with three facts: why the grid exists, what this machine logged, what one run gave -->

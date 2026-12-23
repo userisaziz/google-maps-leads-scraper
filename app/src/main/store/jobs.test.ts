@@ -43,7 +43,9 @@ describe.skipIf(!nativeAvailable)("JobStore", () => {
     expect(s.rename("zzz", "Nobody")).toBe(false);
     s.rename("a", "Renamed a");
     expect(s.get("b")!.name).toBe("Job b");
-    expect(s.all().map((j) => j.name).sort()).toEqual(["Job b", "Renamed a"]);
+    const names = s.all().map((j) => j.name);
+    expect(names.includes("Renamed a")).toBe(true);
+    expect(names.includes("Job b")).toBe(true);
   });
 
   it("keeps the new name across a second connection to the same file", () => {

@@ -466,10 +466,8 @@ describe("CampaignService.group and ungroup", () => {
       cancel: (id) => void calls.push(`cancel ${id}`),
       deleteJob: (id) => {
         deleted.push(id);
-        jobs.splice(
-          jobs.findIndex((j) => j.id === id),
-          1
-        );
+        const i = jobs.findIndex((j) => j.id === id);
+        if (i >= 0) jobs.splice(i, 1);
       },
       store: {
         put: (r) => void records.set(r.id, r),

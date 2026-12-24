@@ -2,7 +2,7 @@ import { AlertTriangle, ChevronRight, Loader2, MapPin } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useJobs } from "@/hooks/use-jobs";
-import { openJob } from "@/lib/live-scan";
+import { clearIdleLiveScan, openJob } from "@/lib/live-scan";
 import { RESUMABLE, StatusBadge } from "@/views/jobs-view";
 import { api } from "@/lib/wails";
 import type { View } from "@/lib/navigation";
@@ -47,7 +47,12 @@ export function DashboardView({ onNavigate }: { onNavigate: (view: View) => void
       <div className="mx-auto max-w-4xl px-6 py-8">
         <div className="mb-6 flex items-end justify-between gap-4">
           <h1 className="text-2xl">Dashboard</h1>
-          <Button onClick={() => onNavigate("map")}>
+          <Button
+            onClick={() => {
+              clearIdleLiveScan();
+              onNavigate("map");
+            }}
+          >
             <MapPin />
             New Scrape
           </Button>
@@ -96,7 +101,14 @@ export function DashboardView({ onNavigate }: { onNavigate: (view: View) => void
             <p className="text-sm text-[var(--color-muted)]">
               Pick a location on the map and start extracting data.
             </p>
-            <Button variant="outline" size="sm" onClick={() => onNavigate("map")}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                clearIdleLiveScan();
+                onNavigate("map");
+              }}
+            >
               <MapPin />
               Open the map
             </Button>
@@ -110,7 +122,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (view: View) => void
                   className="group flex w-full cursor-pointer items-center gap-4 px-4 py-3 text-left transition-colors duration-[var(--dur-micro)] hover:bg-[var(--color-fill-1)]"
                   title="Show on map"
                   onClick={() => {
-                    void openJob(job).then(() => onNavigate("map"));
+                    void openJob(job, "dashboard").then(() => onNavigate("map"));
                   }}
                 >
                   <span className="min-w-0 flex-1">

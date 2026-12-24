@@ -8,6 +8,7 @@
  * exactly like they did when they stopped, and Resume continues from there.
  */
 import { useSyncExternalStore } from "react";
+import type { View } from "@/lib/navigation";
 import { api, onEvent, type Job, type JobSummary } from "@/lib/wails";
 
 export type TileStatus =
@@ -76,6 +77,8 @@ export interface LiveScanState {
   keyword: string;
   /** The settings the opened job was started with, to fill the New Scan form. */
   config: Job["data"] | null;
+  /** View the job was opened from via "Show on map" (null when started from MapView). */
+  openedFrom: View | null;
   transport: string;
   browser: string;
   plannedByKeyword: Record<string, number>;
@@ -104,6 +107,7 @@ const empty = (): LiveScanState => ({
   resumeAt: null,
   keyword: "",
   config: null,
+  openedFrom: null,
   transport: "",
   browser: "",
   plannedByKeyword: {},
@@ -247,7 +251,7 @@ export function trackJob(jobId: string, name = ""): void {
  * Show any job on the map from its checkpoint (paused, interrupted, finished),
  * and keep tracking it so a Resume streams into the same view.
  */
-export async function openJob(job: Job): Promise<void> {
+export async function openJob(job: Job, origin: View | null = null): Promise<void> {
   const seq = ++openSeq;
   const [tiles, summary, markers] = await Promise.all([
     api.getJobTiles(job.id),
@@ -273,6 +277,7 @@ export async function openJob(job: Job): Promise<void> {
     resumeAt: job.data?.resume_at ?? null,
     keyword: job.data?.keywords?.[0] ?? "",
     config: job.data ?? null,
+    openedFrom: origin,
     plannedByKeyword: planned,
     tiles: map,
     leads: markers,
@@ -298,6 +303,21 @@ export function clearLiveScan(): void {
   openSeq++;
   state = empty();
   commit();
+}
+
+export function isLiveScanRunning(s: LiveScanState = state): boolean {
+  return s.jobId !== null && (s.status === "running" || s.status === "pending");
+}
+
+/** Clear a viewed job unless it is actively running (so "New Scrape" starts cleanly). */
+export function clearIdleLiveScan(): void {
+  if (state.jobId !== null && !isLiveScanRunning(state)) {
+    clearLiveScan();
+  }
+}
+
+export function getLiveScanState(): LiveScanState {
+  return state;
 }
 
 let started = false;

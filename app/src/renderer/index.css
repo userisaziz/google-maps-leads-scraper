@@ -165,6 +165,19 @@
   border-top-color: var(--board);
 }
 
+.leaflet-popup-content-wrapper {
+  background: var(--color-paper-3);
+  color: var(--color-ink);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  font-family: var(--font-body);
+}
+
+.leaflet-popup-tip {
+  background: var(--color-paper-3);
+}
+
 /* Scrollbars: square, muted. */
 ::-webkit-scrollbar {
   width: 8px;

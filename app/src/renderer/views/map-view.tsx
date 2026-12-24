@@ -18,6 +18,7 @@ import {
 } from "@/components/scrape-config-panel";
 import { useExportJob, useExportJobGeoJson, useJobs, useStartScrape } from "@/hooks/use-jobs";
 import { clearLiveScan, trackJob, useLiveScan } from "@/lib/live-scan";
+import { computeJobBounds, type JobBoundsSource } from "@/lib/map-bounds";
 import { api } from "@/lib/wails";
 import { formFromJob } from "@/lib/job-form";
 import { useMapPalette } from "@/lib/map-palette";
@@ -49,6 +50,44 @@ function ClickHandler({ onClick }: { onClick: (lat: number, lon: number) => void
   return null;
 }
 
+const SOURCE_RANK: Record<JobBoundsSource, number> = {
+  config: 1,
+  leads: 2,
+  tiles: 3,
+};
+
+/**
+ * Fits the map to the active job's area once Leaflet is ready.
+ * Mounted inside <MapContainer> so useMap() guarantees the L.Map instance
+ * exists even when a past job is already loaded before MapView mounts.
+ */
+function FitJobBounds() {
+  const map = useMap();
+  const live = useLiveScan();
+  const fittedRef = useRef<{ jobId: string; rank: number } | null>(null);
+
+  useEffect(() => {
+    if (!live.jobId) {
+      fittedRef.current = null;
+      return;
+    }
+    const res = computeJobBounds(live.tiles, live.leads, live.config);
+    if (!res) return;
+    const rank = SOURCE_RANK[res.source];
+    if (fittedRef.current?.jobId === live.jobId && fittedRef.current.rank >= rank) return;
+
+    const jobId = live.jobId;
+    const id = requestAnimationFrame(() => {
+      map.invalidateSize();
+      map.fitBounds(res.bounds, { padding: [48, 48], maxZoom: 16 });
+      fittedRef.current = { jobId, rank };
+    });
+    return () => cancelAnimationFrame(id);
+  }, [map, live.jobId, live.tiles, live.leads, live.config]);
+
+  return null;
+}
+
 /** Jobs in these states are opened to be looked at, so the settings rail folds away. */
 const INSPECTED = new Set(["completed", "paused", "interrupted", "failed", "cancelled"]);
 
@@ -57,7 +96,12 @@ interface MapViewProps {
 }
 
 export function MapView(_props: MapViewProps) {
-  const [form, setForm] = useState<ScrapeFormState>(DEFAULT_FORM);
+  const live = useLiveScan();
+  const [form, setForm] = useState<ScrapeFormState>(() =>
+    live.jobId && live.config
+      ? { ...DEFAULT_FORM, ...formFromJob({ name: live.jobName, data: live.config }) }
+      : DEFAULT_FORM
+  );
   const [showGrid, setShowGrid] = useState(true);
 
   // Start new scans with the default request method from Settings → Plugins,
@@ -82,14 +126,17 @@ export function MapView(_props: MapViewProps) {
   const mapRef = useRef<L.Map | null>(null);
 
   const startScrape = useStartScrape();
-  const live = useLiveScan();
 
   // Opening or resuming a job loads the settings it was started with into the
   // form (keywords, name, centre, radius, strategy…), once per job. A scan
   // started from this form already matches it, so it carries no settings here.
-  const formFilledFor = useRef<string | null>(null);
+  const formFilledFor = useRef<string | null>(live.jobId && live.config ? live.jobId : null);
   useEffect(() => {
-    if (!live.jobId || !live.config || formFilledFor.current === live.jobId) return;
+    if (!live.jobId) {
+      formFilledFor.current = null;
+      return;
+    }
+    if (!live.config || formFilledFor.current === live.jobId) return;
     formFilledFor.current = live.jobId;
     setForm((f) => ({ ...f, ...formFromJob({ name: live.jobName, data: live.config }) }));
   }, [live.jobId, live.jobName, live.config]);
@@ -120,32 +167,6 @@ export function MapView(_props: MapViewProps) {
     const id = requestAnimationFrame(() => mapRef.current?.invalidateSize());
     return () => cancelAnimationFrame(id);
   }, [liveActive, panelOpen]);
-
-  // Bring the job's area into view once per job (new, resumed or opened from
-  // Jobs). The panels are docked beside the map, so only a small margin.
-  const fittedFor = useRef<string | null>(null);
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !live.jobId || live.tiles.size === 0 || fittedFor.current === live.jobId) return;
-    let minLat = 90,
-      maxLat = -90,
-      minLon = 180,
-      maxLon = -180;
-    for (const t of live.tiles.values()) {
-      minLat = Math.min(minLat, t.lat);
-      maxLat = Math.max(maxLat, t.lat);
-      minLon = Math.min(minLon, t.lon);
-      maxLon = Math.max(maxLon, t.lon);
-    }
-    map.fitBounds(
-      [
-        [minLat, minLon],
-        [maxLat, maxLon],
-      ],
-      { padding: [48, 48], maxZoom: 16 }
-    );
-    fittedFor.current = live.jobId;
-  }, [live.jobId, live.tiles]);
   // Keep the jobs cache warm so the Jobs view is instant after navigating.
   useJobs(true);
 
@@ -269,6 +290,7 @@ export function MapView(_props: MapViewProps) {
         >
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" maxZoom={19} />
           <MapInstance mapRef={mapRef} />
+          <FitJobBounds />
           <ClickHandler onClick={(a, b) => setCenter(a, b)} />
           <Marker position={[lat, lon]} draggable eventHandlers={{ dragend: handleMarkerDrag }} />
           <Circle

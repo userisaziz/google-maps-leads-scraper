@@ -46,7 +46,7 @@ import {
 } from "@/components/ui/table";
 import { useDeleteJob, useExportJob, useExportJobGeoJson, useJobs } from "@/hooks/use-jobs";
 import { campaignStatus, chunkProgress, groupJobs, type JobRow } from "@/lib/campaign-groups";
-import { openJob, REASON_LABEL } from "@/lib/live-scan";
+import { clearIdleLiveScan, openJob, REASON_LABEL } from "@/lib/live-scan";
 import { api, type Job, type JobSummary } from "@/lib/wails";
 import type { View } from "@/lib/navigation";
 import { relativeTime, truncate } from "@/lib/utils";
@@ -136,7 +136,7 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
 
   const showOnMap = async (job: Job) => {
     try {
-      await openJob(job);
+      await openJob(job, "jobs");
       onNavigate("map");
     } catch (err) {
       toast.error(`Couldn't open job: ${err instanceof Error ? err.message : String(err)}`);
@@ -146,7 +146,7 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
   const resume = async (job: Job) => {
     setResuming(job.id);
     try {
-      await openJob(job);
+      await openJob(job, "jobs");
       await api.resumeJob(job.id);
       onNavigate("map");
     } catch (err) {
@@ -154,6 +154,11 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
     } finally {
       setResuming(null);
     }
+  };
+
+  const startNewScrape = () => {
+    clearIdleLiveScan();
+    onNavigate("map");
   };
 
   const queryClient = useQueryClient();
@@ -389,7 +394,7 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
             {isFetching ? <Loader2 className="motion-safe:animate-spin" /> : <RefreshCw />}
             Refresh
           </Button>
-          <Button size="sm" onClick={() => onNavigate("map")}>
+          <Button size="sm" onClick={startNewScrape}>
             <Plus />
             New Scrape
           </Button>
@@ -409,7 +414,7 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
             </div>
             <p className="text-sm font-medium">No jobs yet</p>
             <p className="mt-1 text-xs text-muted-foreground">Configure a scrape and hit Start.</p>
-            <Button size="sm" className="mt-4" onClick={() => onNavigate("map")}>
+            <Button size="sm" className="mt-4" onClick={startNewScrape}>
               <Plus />
               Start your first scrape
             </Button>

@@ -97,6 +97,9 @@ export interface JobSummary {
 /** One saved lead as the live map draws it. */
 export interface LeadPoint {
   title: string;
+  address: string;
+  category: string;
+  phone: string;
   lat: number;
   lon: number;
   hasEmail: boolean;
@@ -454,25 +457,37 @@ export class ScanStore {
   leadPoints(jobId: string, limit: number): LeadPoint[] {
     const rows = this.db
       .prepare(
-        `SELECT title, lat, lon,
+        `SELECT title, lat, lon, has_email,
+                COALESCE(json_extract(entry_json, '$.address'), '') AS address,
+                COALESCE(json_extract(entry_json, '$.category'), '') AS category,
+                COALESCE(NULLIF(json_extract(entry_json, '$.phone'), ''), json_extract(entry_json, '$.websitePhones[0]'), '') AS phone,
                 COALESCE(json_extract(entry_json, '$.emails[0]'), '') AS email
          FROM places
-         WHERE job_id = ? AND lat <> 0 AND lon <> 0
+         WHERE job_id = ? AND (lat <> 0 OR lon <> 0)
          ORDER BY seq LIMIT ?`
       )
       .all(jobId, limit) as Array<{
       title: string;
       lat: number;
       lon: number;
+      has_email: number;
+      address: string;
+      category: string;
+      phone: string;
       email: string;
     }>;
-    return rows.map((r) => ({
-      title: r.title,
-      lat: r.lat,
-      lon: r.lon,
-      hasEmail: r.email !== "",
-      email: r.email,
-    }));
+    return rows
+      .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lon))
+      .map((r) => ({
+        title: r.title,
+        address: r.address || "",
+        category: r.category || "",
+        phone: r.phone || "",
+        lat: r.lat,
+        lon: r.lon,
+        hasEmail: Boolean(r.has_email) || r.email !== "",
+        email: r.email || "",
+      }));
   }
 
   /**

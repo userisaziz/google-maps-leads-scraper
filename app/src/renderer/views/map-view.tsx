@@ -3,7 +3,7 @@ import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
 import markerIcon from "leaflet/dist/images/marker-icon.png";
 import markerShadow from "leaflet/dist/images/marker-shadow.png";
 import "leaflet/dist/leaflet.css";
-import { Grid, PanelLeftOpen, Plus } from "lucide-react";
+import { ArrowLeft, Grid, PanelLeftOpen, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Circle, MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { toast } from "sonner";
@@ -17,7 +17,8 @@ import {
   type ScrapeFormState,
 } from "@/components/scrape-config-panel";
 import { useExportJob, useExportJobGeoJson, useJobs, useStartScrape } from "@/hooks/use-jobs";
-import { clearLiveScan, trackJob, useLiveScan } from "@/lib/live-scan";
+import { clearIdleLiveScan, clearLiveScan, trackJob, useLiveScan } from "@/lib/live-scan";
+import { computeJobBounds, type JobBoundsSource } from "@/lib/map-bounds";
 import { api } from "@/lib/wails";
 import { formFromJob } from "@/lib/job-form";
 import { useMapPalette } from "@/lib/map-palette";
@@ -49,6 +50,44 @@ function ClickHandler({ onClick }: { onClick: (lat: number, lon: number) => void
   return null;
 }
 
+const SOURCE_RANK: Record<JobBoundsSource, number> = {
+  config: 1,
+  leads: 2,
+  tiles: 3,
+};
+
+/**
+ * Fits the map to the active job's area once Leaflet is ready.
+ * Mounted inside <MapContainer> so useMap() guarantees the L.Map instance
+ * exists even when a past job is already loaded before MapView mounts.
+ */
+function FitJobBounds() {
+  const map = useMap();
+  const live = useLiveScan();
+  const fittedRef = useRef<{ jobId: string; rank: number } | null>(null);
+
+  useEffect(() => {
+    if (!live.jobId) {
+      fittedRef.current = null;
+      return;
+    }
+    const res = computeJobBounds(live.tiles, live.leads, live.config);
+    if (!res) return;
+    const rank = SOURCE_RANK[res.source];
+    if (fittedRef.current?.jobId === live.jobId && fittedRef.current.rank >= rank) return;
+
+    const jobId = live.jobId;
+    const id = requestAnimationFrame(() => {
+      map.invalidateSize();
+      map.fitBounds(res.bounds, { padding: [48, 48], maxZoom: 16 });
+      fittedRef.current = { jobId, rank };
+    });
+    return () => cancelAnimationFrame(id);
+  }, [map, live.jobId, live.tiles, live.leads, live.config]);
+
+  return null;
+}
+
 /** Jobs in these states are opened to be looked at, so the settings rail folds away. */
 const INSPECTED = new Set(["completed", "paused", "interrupted", "failed", "cancelled"]);
 
@@ -56,8 +95,13 @@ interface MapViewProps {
   onNavigate: (view: View) => void;
 }
 
-export function MapView(_props: MapViewProps) {
-  const [form, setForm] = useState<ScrapeFormState>(DEFAULT_FORM);
+export function MapView({ onNavigate }: MapViewProps) {
+  const live = useLiveScan();
+  const [form, setForm] = useState<ScrapeFormState>(() =>
+    live.jobId && live.config
+      ? { ...DEFAULT_FORM, ...formFromJob({ name: live.jobName, data: live.config }) }
+      : DEFAULT_FORM
+  );
   const [showGrid, setShowGrid] = useState(true);
 
   // Start new scans with the default request method from Settings → Plugins,
@@ -82,34 +126,57 @@ export function MapView(_props: MapViewProps) {
   const mapRef = useRef<L.Map | null>(null);
 
   const startScrape = useStartScrape();
-  const live = useLiveScan();
 
   // Opening or resuming a job loads the settings it was started with into the
   // form (keywords, name, centre, radius, strategy…), once per job. A scan
   // started from this form already matches it, so it carries no settings here.
-  const formFilledFor = useRef<string | null>(null);
+  const formFilledFor = useRef<string | null>(live.jobId && live.config ? live.jobId : null);
   useEffect(() => {
-    if (!live.jobId || !live.config || formFilledFor.current === live.jobId) return;
+    if (!live.jobId) {
+      formFilledFor.current = null;
+      return;
+    }
+    if (!live.config || formFilledFor.current === live.jobId) return;
     formFilledFor.current = live.jobId;
     setForm((f) => ({ ...f, ...formFromJob({ name: live.jobName, data: live.config }) }));
   }, [live.jobId, live.jobName, live.config]);
   const palette = useMapPalette();
   const liveActive = live.jobId !== null;
 
-  // Opening a finished job is about what it found, not about setting a scan up,
-  // so the settings rail folds away and gives the map its width. Once per job:
-  // a manual reopen is not undone by the next status tick.
-  const [panelOpen, setPanelOpen] = useState(true);
-  const foldedFor = useRef<string | null>(null);
+  // Opening a finished job (or any job via Show on map) is about inspecting
+  // what it found, not setting a scan up, so the settings rail folds away and
+  // gives the map its width. Once per job: a manual reopen is not undone by
+  // the next status tick, and closing the board brings the settings back.
+  const [panelOpen, setPanelOpen] = useState(
+    () => !(live.jobId && (INSPECTED.has(live.status) || live.openedFrom !== null))
+  );
+  const foldedFor = useRef<string | null>(
+    live.jobId && (INSPECTED.has(live.status) || live.openedFrom !== null) ? live.jobId : null
+  );
   useEffect(() => {
-    if (!live.jobId || !INSPECTED.has(live.status) || foldedFor.current === live.jobId) return;
+    if (!live.jobId) {
+      foldedFor.current = null;
+      setPanelOpen(true);
+      return;
+    }
+    if (
+      (!INSPECTED.has(live.status) && live.openedFrom === null) ||
+      foldedFor.current === live.jobId
+    )
+      return;
     foldedFor.current = live.jobId;
     setPanelOpen(false);
-  }, [live.jobId, live.status]);
+  }, [live.jobId, live.status, live.openedFrom]);
   const startNewScrape = useCallback(() => {
     clearLiveScan();
     setPanelOpen(true);
   }, []);
+  const backOrigin = live.openedFrom ?? "jobs";
+  const backLabel = backOrigin === "dashboard" ? "Back to Dashboard" : "Back to Jobs";
+  const goBack = useCallback(() => {
+    clearIdleLiveScan();
+    onNavigate(backOrigin);
+  }, [backOrigin, onNavigate]);
   const exportJob = useExportJob();
   const exportJobGeoJson = useExportJobGeoJson();
   const [resultsFor, setResultsFor] = useState<{ id: string; name: string } | null>(null);
@@ -120,32 +187,6 @@ export function MapView(_props: MapViewProps) {
     const id = requestAnimationFrame(() => mapRef.current?.invalidateSize());
     return () => cancelAnimationFrame(id);
   }, [liveActive, panelOpen]);
-
-  // Bring the job's area into view once per job (new, resumed or opened from
-  // Jobs). The panels are docked beside the map, so only a small margin.
-  const fittedFor = useRef<string | null>(null);
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !live.jobId || live.tiles.size === 0 || fittedFor.current === live.jobId) return;
-    let minLat = 90,
-      maxLat = -90,
-      minLon = 180,
-      maxLon = -180;
-    for (const t of live.tiles.values()) {
-      minLat = Math.min(minLat, t.lat);
-      maxLat = Math.max(maxLat, t.lat);
-      minLon = Math.min(minLon, t.lon);
-      maxLon = Math.max(maxLon, t.lon);
-    }
-    map.fitBounds(
-      [
-        [minLat, minLon],
-        [maxLat, maxLon],
-      ],
-      { padding: [48, 48], maxZoom: 16 }
-    );
-    fittedFor.current = live.jobId;
-  }, [live.jobId, live.tiles]);
   // Keep the jobs cache warm so the Jobs view is instant after navigating.
   useJobs(true);
 
@@ -249,6 +290,9 @@ export function MapView(_props: MapViewProps) {
         />
       ) : (
         <div className="flex w-11 shrink-0 flex-col items-center gap-1 border-r bg-background py-3">
+          <RailButton title={backLabel} onClick={goBack}>
+            <ArrowLeft className="h-4 w-4" />
+          </RailButton>
           <RailButton title="Show scan settings" onClick={() => setPanelOpen(true)}>
             <PanelLeftOpen className="h-4 w-4" />
           </RailButton>
@@ -269,19 +313,28 @@ export function MapView(_props: MapViewProps) {
         >
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" maxZoom={19} />
           <MapInstance mapRef={mapRef} />
-          <ClickHandler onClick={(a, b) => setCenter(a, b)} />
-          <Marker position={[lat, lon]} draggable eventHandlers={{ dragend: handleMarkerDrag }} />
-          <Circle
-            center={[lat, lon]}
-            radius={form.radius}
-            pathOptions={{
-              color: palette.accent,
-              fillColor: palette.accent,
-              fillOpacity: 0.05,
-              weight: 1.5,
-              dashArray: "6 4",
-            }}
-          />
+          <FitJobBounds />
+          {panelOpen && (
+            <>
+              <ClickHandler onClick={(a, b) => setCenter(a, b)} />
+              <Marker
+                position={[lat, lon]}
+                draggable
+                eventHandlers={{ dragend: handleMarkerDrag }}
+              />
+              <Circle
+                center={[lat, lon]}
+                radius={form.radius}
+                pathOptions={{
+                  color: palette.accent,
+                  fillColor: palette.accent,
+                  fillOpacity: 0.05,
+                  weight: 1.5,
+                  dashArray: "6 4",
+                }}
+              />
+            </>
+          )}
           <GridOverlay
             lat={lat}
             lon={lon}
@@ -294,30 +347,32 @@ export function MapView(_props: MapViewProps) {
         </MapContainer>
 
         {/* Place search and the tile preview toggle, on the map */}
-        <div className="pointer-events-none absolute inset-x-4 top-4 z-[500] flex items-start justify-between gap-3 max-[960px]:flex-col">
-          <div className="pointer-events-auto w-[clamp(13rem,22vw,20rem)]">
-            <LocationSearch onSelect={handleLocationSelect} />
+        {panelOpen && (
+          <div className="pointer-events-none absolute inset-x-4 top-4 z-[500] flex items-start justify-between gap-3 max-[960px]:flex-col">
+            <div className="pointer-events-auto w-[clamp(13rem,22vw,20rem)]">
+              <LocationSearch onSelect={handleLocationSelect} />
+            </div>
+            {!liveActive && (
+              <button
+                type="button"
+                onClick={() => setShowGrid((v) => !v)}
+                aria-pressed={showGrid}
+                className={cn(
+                  "pointer-events-auto flex h-8 cursor-pointer items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2.5 text-xs font-medium shadow-[var(--shadow-control)] transition-colors duration-[var(--dur-micro)]",
+                  showGrid
+                    ? "text-[var(--text-accent)]"
+                    : "text-foreground hover:bg-[var(--color-fill-1)]"
+                )}
+              >
+                <Grid className="h-[15px] w-[15px]" />
+                <span className="max-sm:hidden">
+                  {showGrid ? `${gridCellCount.toLocaleString()} tiles shown` : "Show tiles"}
+                </span>
+                <span className="hidden max-sm:inline">{gridCellCount.toLocaleString()}</span>
+              </button>
+            )}
           </div>
-          {!liveActive && (
-            <button
-              type="button"
-              onClick={() => setShowGrid((v) => !v)}
-              aria-pressed={showGrid}
-              className={cn(
-                "pointer-events-auto flex h-8 cursor-pointer items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2.5 text-xs font-medium shadow-[var(--shadow-control)] transition-colors duration-[var(--dur-micro)]",
-                showGrid
-                  ? "text-[var(--text-accent)]"
-                  : "text-foreground hover:bg-[var(--color-fill-1)]"
-              )}
-            >
-              <Grid className="h-[15px] w-[15px]" />
-              <span className="max-sm:hidden">
-                {showGrid ? `${gridCellCount.toLocaleString()} tiles shown` : "Show tiles"}
-              </span>
-              <span className="hidden max-sm:inline">{gridCellCount.toLocaleString()}</span>
-            </button>
-          )}
-        </div>
+        )}
       </div>
 
       {/* The live board, docked */}

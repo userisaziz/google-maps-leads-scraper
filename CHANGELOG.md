@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Quick lead popup & improved map pin precision.** Clicking any lead pin on the map now opens a compact popup with its name, category, address, coordinates, email and phone; hover and click targeting snap to the nearest pin within 14 px.
+
+### Fixed
+- **Show on map focuses the job area reliably.** Moved `fitBounds` inside `<MapContainer>` so it waits for the Leaflet map instance to initialize instead of staying centered on Dubai, uses full tile footprints with lead/config fallbacks, hides the New Scrape pin/circle overlays while inspecting a job, and adds a Back button on the collapsed rail.
+
 ## [2.5.0] - 2026-12-24
 
 ### Added

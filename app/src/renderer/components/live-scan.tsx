@@ -6,10 +6,11 @@
  */
 import L from "leaflet";
 import { Download, Globe, Loader2, Pause, Play, Square, Table2, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { CircleMarker, Rectangle, Tooltip } from "react-leaflet";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CircleMarker, Pane, Popup, Rectangle, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { findNearestLead, type NearestLeadMatch } from "@/lib/lead-hit";
 import { api } from "@/lib/wails";
 import {
   baseTileProgress,
@@ -19,6 +20,7 @@ import {
   selectTile,
   tileCounts,
   useLiveScan,
+  type LiveLead,
   type LiveTile,
   type TileStatus,
 } from "@/lib/live-scan";
@@ -117,16 +119,105 @@ export function LiveTilesLayer() {
   );
 }
 
+const LEAD_HIT_RADIUS_PX = 14;
+const LEAD_OVERLAY_OFFSET: L.PointExpression = [0, -8];
+
 export function LiveLeadsLayer() {
   const live = useLiveScan();
   const palette = useMapPalette();
+  const map = useMap();
   const renderer = useMemo(() => L.canvas({ padding: 0.5 }), []);
-  return (
-    <>
-      {live.leads.map((l, i) => (
+  const [hovered, setHovered] = useState<NearestLeadMatch<LiveLead> | null>(null);
+  const [selected, setSelected] = useState<NearestLeadMatch<LiveLead> | null>(null);
+
+  const leadsRef = useRef(live.leads);
+  leadsRef.current = live.leads;
+  const hoveredRef = useRef(hovered);
+  hoveredRef.current = hovered;
+  const busyRef = useRef(false);
+  const rafRef = useRef<number | null>(null);
+
+  // Reset hover/selection when switching or closing jobs.
+  useEffect(() => {
+    setHovered(null);
+    setSelected(null);
+  }, [live.jobId]);
+
+  useEffect(
+    () => () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    },
+    []
+  );
+
+  useMapEvents({
+    mousemove(e) {
+      if (busyRef.current || leadsRef.current.length === 0) return;
+      const lat = e.latlng.lat;
+      const lon = e.latlng.lng;
+      const pt = e.containerPoint;
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = null;
+        if (busyRef.current) return;
+        const edge = map.containerPointToLatLng(
+          L.point(pt.x + LEAD_HIT_RADIUS_PX + 2, pt.y + LEAD_HIT_RADIUS_PX + 2)
+        );
+        const match = findNearestLead(
+          leadsRef.current,
+          { lat, lon, x: pt.x, y: pt.y },
+          (la, lo) => map.latLngToContainerPoint([la, lo]),
+          {
+            hitRadiusPx: LEAD_HIT_RADIUS_PX,
+            latTolDeg: Math.abs(edge.lat - lat) + 1e-6,
+            lonTolDeg: Math.abs(edge.lng - lon) + 1e-6,
+          }
+        );
+        if (match) {
+          // Keep tile tooltips underneath from colliding with the hovered lead.
+          map.eachLayer((layer) => {
+            if (layer instanceof L.Rectangle) layer.closeTooltip();
+          });
+        }
+        if (
+          match?.index !== hoveredRef.current?.index ||
+          match?.lead !== hoveredRef.current?.lead
+        ) {
+          setHovered(match);
+        }
+      });
+    },
+    mouseout() {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      if (hoveredRef.current) setHovered(null);
+    },
+    dragstart() {
+      busyRef.current = true;
+      if (hoveredRef.current) setHovered(null);
+    },
+    dragend() {
+      busyRef.current = false;
+    },
+    zoomstart() {
+      busyRef.current = true;
+      if (hoveredRef.current) setHovered(null);
+    },
+    zoomend() {
+      busyRef.current = false;
+    },
+  });
+
+  // Memoize the base dots so hovering doesn't re-diff thousands of markers.
+  const baseMarkers = useMemo(
+    () =>
+      live.leads.map((l, i) => (
         <CircleMarker
           key={i}
           renderer={renderer}
+          interactive={false}
           center={[l.lat, l.lon]}
           radius={l.hasEmail ? 4.5 : 3.5}
           pathOptions={{
@@ -135,13 +226,135 @@ export function LiveLeadsLayer() {
             fillColor: l.hasEmail ? palette.accent : palette.paper,
             fillOpacity: 1,
           }}
+        />
+      )),
+    [live.leads, palette.accent, palette.ink, palette.paper, renderer]
+  );
+
+  // Stable refs for <Popup> so hovering other points never re-triggers
+  // react-leaflet's usePopupLifecycle(position) remove + re-open flicker.
+  const selectedPosition = useMemo<[number, number] | null>(
+    () => (selected ? [selected.lead.lat, selected.lead.lon] : null),
+    [selected]
+  );
+  const selectedIndex = selected?.index ?? null;
+  const popupHandlers = useMemo(
+    () => ({
+      remove: () => setSelected((cur) => (cur?.index === selectedIndex ? null : cur)),
+    }),
+    [selectedIndex]
+  );
+
+  return (
+    <>
+      {baseMarkers}
+
+      <Pane name="lead-active" style={{ zIndex: 460 }}>
+        {selected && selectedPosition && (
+          <CircleMarker
+            key={`selected-${selected.index}`}
+            interactive={false}
+            center={selectedPosition}
+            radius={selected.lead.hasEmail ? 7 : 6}
+            pathOptions={{
+              color: palette.accent,
+              weight: 2.5,
+              fillColor: selected.lead.hasEmail ? palette.accent : palette.paper,
+              fillOpacity: 1,
+            }}
+          />
+        )}
+
+        {hovered && (
+          <>
+            <CircleMarker
+              key={`hover-dot-${hovered.index}`}
+              interactive={false}
+              center={[hovered.lead.lat, hovered.lead.lon]}
+              radius={hovered.lead.hasEmail ? 6.5 : 5.5}
+              pathOptions={{
+                color: hovered.lead.hasEmail ? palette.paper : palette.accent,
+                weight: 2,
+                fillColor: hovered.lead.hasEmail ? palette.accent : palette.paper,
+                fillOpacity: 1,
+              }}
+            >
+              {selected?.index !== hovered.index && (
+                <Tooltip
+                  key={hovered.index}
+                  permanent
+                  direction="top"
+                  offset={LEAD_OVERLAY_OFFSET}
+                  className="text-xs"
+                >
+                  {hovered.lead.title}
+                  {hovered.lead.email ? `, ${hovered.lead.email}` : ""}
+                </Tooltip>
+              )}
+            </CircleMarker>
+
+            {/* Larger invisible hit target above tiles so clicking a nearby lead
+                opens its quick popup instead of selecting the tile underneath. */}
+            <CircleMarker
+              key={`hover-hit-${hovered.index}`}
+              center={[hovered.lead.lat, hovered.lead.lon]}
+              radius={LEAD_HIT_RADIUS_PX}
+              pathOptions={{ opacity: 0, fillOpacity: 0, weight: 0 }}
+              eventHandlers={{
+                click: (e) => {
+                  L.DomEvent.stopPropagation(e);
+                  setSelected(hovered);
+                },
+              }}
+            />
+          </>
+        )}
+      </Pane>
+
+      {selected && selectedPosition && (
+        <Popup
+          key={`popup-${selected.index}`}
+          position={selectedPosition}
+          offset={LEAD_OVERLAY_OFFSET}
+          maxWidth={280}
+          eventHandlers={popupHandlers}
         >
-          <Tooltip direction="top" className="text-xs">
-            {l.title}
-            {l.email ? `, ${l.email}` : ""}
-          </Tooltip>
-        </CircleMarker>
-      ))}
+          <div className="min-w-[180px] max-w-[260px] select-text space-y-1.5 text-xs">
+            <div className="pr-5">
+              <div className="text-sm font-semibold leading-snug text-foreground">
+                {selected.lead.title || "Untitled"}
+              </div>
+              {selected.lead.category && (
+                <div className="text-[11px] text-muted-foreground">{selected.lead.category}</div>
+              )}
+            </div>
+            {selected.lead.address && (
+              <div className="leading-snug text-foreground/90">{selected.lead.address}</div>
+            )}
+            <div className="num font-mono text-[11px] text-muted-foreground">
+              {selected.lead.lat.toFixed(5)}, {selected.lead.lon.toFixed(5)}
+            </div>
+            {(selected.lead.email || selected.lead.phone) && (
+              <div className="space-y-0.5 border-t border-[var(--color-rule)] pt-1.5">
+                {selected.lead.email && (
+                  <div className="truncate font-medium text-[var(--text-accent)]">
+                    {selected.lead.email}
+                  </div>
+                )}
+                {selected.lead.phone && (
+                  <div className="num text-muted-foreground">{selected.lead.phone}</div>
+                )}
+              </div>
+            )}
+            {selected.overlapping > 0 && (
+              <div className="text-[11px] text-muted-foreground">
+                +{selected.overlapping} more {selected.overlapping === 1 ? "lead" : "leads"} at this
+                spot
+              </div>
+            )}
+          </div>
+        </Popup>
+      )}
     </>
   );
 }

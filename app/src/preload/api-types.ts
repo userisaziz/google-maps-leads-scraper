@@ -99,6 +99,9 @@ export interface ResultsTable {
 /** One saved lead as the live map draws it. Same shape as main/store/scan-store.ts LeadPoint. */
 export interface LeadPoint {
   title: string;
+  address: string;
+  category: string;
+  phone: string;
   lat: number;
   lon: number;
   hasEmail: boolean;

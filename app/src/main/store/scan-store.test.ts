@@ -68,22 +68,44 @@ describe.skipIf(!nativeAvailable)("ScanStore", () => {
     expect(s.placeKeys("j")).toEqual(new Set([placeKey(entry("a")), placeKey(entry("b"))]));
   });
 
-  it("gives a past job its saved leads as pins, skipping the ones without coordinates", () => {
+  it("gives a past job its saved leads as pins, skipping (0,0) while keeping lon=0", () => {
     const s = new ScanStore(":memory:");
-    s.addPlace("j", "k", entry("a", { emails: ["hi@a.ae"] }));
+    s.addPlace(
+      "j",
+      "k",
+      entry("a", {
+        address: "Downtown Dubai",
+        category: "Restaurant",
+        phone: "+971 4 123 4567",
+        emails: ["hi@a.ae"],
+      })
+    );
     s.addPlace("j", "k", entry("b", { latitude: 0, longitude: 0 }));
-    s.addPlace("j", "k", entry("c"));
+    s.addPlace(
+      "j",
+      "k",
+      entry("c", { latitude: 51.5074, longitude: 0, address: "1 Meridian Way, London" })
+    );
     s.addPlace("other", "k", entry("d"));
 
     expect(s.leadPoints("j", 10).map((p) => p.title)).toEqual(["Place a", "Place c"]);
     expect(s.leadPoints("j", 10)[0]).toEqual({
       title: "Place a",
+      address: "Downtown Dubai",
+      category: "Restaurant",
+      phone: "+971 4 123 4567",
       lat: 25,
       lon: 55,
       hasEmail: true,
       email: "hi@a.ae",
     });
-    expect(s.leadPoints("j", 10)[1]).toMatchObject({ hasEmail: false, email: "" });
+    expect(s.leadPoints("j", 10)[1]).toMatchObject({
+      lat: 51.5074,
+      lon: 0,
+      address: "1 Meridian Way, London",
+      hasEmail: false,
+      email: "",
+    });
     expect(s.leadPoints("j", 1)).toHaveLength(1); // the pin cap the live stream uses too
     expect(s.leadPoints("other", 10).map((p) => p.title)).toEqual(["Place d"]);
     expect(s.leadPoints("nobody", 10)).toEqual([]);

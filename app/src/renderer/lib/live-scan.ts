@@ -8,6 +8,7 @@
  * exactly like they did when they stopped, and Resume continues from there.
  */
 import { useSyncExternalStore } from "react";
+import type { View } from "@/lib/navigation";
 import { api, onEvent, type Job, type JobSummary } from "@/lib/wails";
 
 export type TileStatus =
@@ -47,6 +48,9 @@ export interface LiveLead {
   lat: number;
   lon: number;
   title: string;
+  address?: string;
+  category?: string;
+  phone?: string;
   hasEmail: boolean;
   email: string;
 }
@@ -73,6 +77,8 @@ export interface LiveScanState {
   keyword: string;
   /** The settings the opened job was started with, to fill the New Scan form. */
   config: Job["data"] | null;
+  /** View the job was opened from via "Show on map" (null when started from MapView). */
+  openedFrom: View | null;
   transport: string;
   browser: string;
   plannedByKeyword: Record<string, number>;
@@ -101,6 +107,7 @@ const empty = (): LiveScanState => ({
   resumeAt: null,
   keyword: "",
   config: null,
+  openedFrom: null,
   transport: "",
   browser: "",
   plannedByKeyword: {},
@@ -118,15 +125,21 @@ const empty = (): LiveScanState => ({
 let state = empty();
 const listeners = new Set<() => void>();
 let scheduled = false;
+let openSeq = 0;
 
 function commit(): void {
   state = { ...state, version: state.version + 1 };
   if (scheduled) return;
   scheduled = true;
-  requestAnimationFrame(() => {
+  const flush = () => {
     scheduled = false;
     listeners.forEach((l) => l());
-  });
+  };
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(flush);
+  } else {
+    queueMicrotask(flush);
+  }
 }
 
 function pushLog(level: LiveLogLine["level"], text: string): void {
@@ -196,8 +209,29 @@ function toLiveTile(keyword: string, t: TileInput): LiveTile {
   };
 }
 
+/** Insert or update a lead pin by title + coordinates so resume doesn't duplicate pins. */
+export function upsertLiveLead(
+  leads: LiveLead[],
+  incoming: LiveLead,
+  maxLeads = MAX_LEADS
+): LiveLead[] {
+  const idx = leads.findIndex(
+    (l) =>
+      l.title === incoming.title &&
+      Math.abs(l.lat - incoming.lat) < 1e-6 &&
+      Math.abs(l.lon - incoming.lon) < 1e-6
+  );
+  if (idx >= 0) {
+    const next = leads.slice();
+    next[idx] = incoming;
+    return next;
+  }
+  return [...leads, incoming].slice(-maxLeads);
+}
+
 /** Begin tracking a newly started job (resets the previous snapshot). */
 export function trackJob(jobId: string, name = ""): void {
+  openSeq++;
   // The engine starts the moment the job is created, so its first status
   // events can arrive before this runs: assume running, then sync once.
   state = { ...empty(), jobId, jobName: name, status: "running", startedAt: Date.now() };
@@ -217,12 +251,14 @@ export function trackJob(jobId: string, name = ""): void {
  * Show any job on the map from its checkpoint (paused, interrupted, finished),
  * and keep tracking it so a Resume streams into the same view.
  */
-export async function openJob(job: Job): Promise<void> {
+export async function openJob(job: Job, origin: View | null = null): Promise<void> {
+  const seq = ++openSeq;
   const [tiles, summary, markers] = await Promise.all([
     api.getJobTiles(job.id),
     api.getJobSummary(job.id),
     api.getJobMarkers(job.id),
   ]);
+  if (seq !== openSeq) return;
   const map = new Map<string, LiveTile>();
   const planned: Record<string, number> = {};
   for (const t of tiles) {
@@ -241,6 +277,7 @@ export async function openJob(job: Job): Promise<void> {
     resumeAt: job.data?.resume_at ?? null,
     keyword: job.data?.keywords?.[0] ?? "",
     config: job.data ?? null,
+    openedFrom: origin,
     plannedByKeyword: planned,
     tiles: map,
     leads: markers,
@@ -263,8 +300,24 @@ export function selectTile(key: string | null): void {
 }
 
 export function clearLiveScan(): void {
+  openSeq++;
   state = empty();
   commit();
+}
+
+export function isLiveScanRunning(s: LiveScanState = state): boolean {
+  return s.jobId !== null && (s.status === "running" || s.status === "pending");
+}
+
+/** Clear a viewed job unless it is actively running (so "New Scrape" starts cleanly). */
+export function clearIdleLiveScan(): void {
+  if (state.jobId !== null && !isLiveScanRunning(state)) {
+    clearLiveScan();
+  }
+}
+
+export function getLiveScanState(): LiveScanState {
+  return state;
 }
 
 let started = false;
@@ -409,6 +462,9 @@ export function startLiveScanListener(): void {
     const d = raw as {
       jobId: string;
       title: string;
+      address?: string;
+      category?: string;
+      phone?: string;
       lat: number;
       lon: number;
       hasEmail: boolean;
@@ -423,11 +479,17 @@ export function startLiveScanListener(): void {
         withEmail: state.summary.withEmail + (d.hasEmail ? 1 : 0),
       };
     }
-    if (Number.isFinite(d.lat) && d.lat !== 0) {
-      state.leads = [
-        ...state.leads,
-        { lat: d.lat, lon: d.lon, title: d.title, hasEmail: d.hasEmail, email: d.email },
-      ].slice(-MAX_LEADS);
+    if (Number.isFinite(d.lat) && Number.isFinite(d.lon) && (d.lat !== 0 || d.lon !== 0)) {
+      state.leads = upsertLiveLead(state.leads, {
+        lat: d.lat,
+        lon: d.lon,
+        title: d.title,
+        address: d.address ?? "",
+        category: d.category ?? "",
+        phone: d.phone ?? "",
+        hasEmail: d.hasEmail,
+        email: d.email,
+      });
     }
     pushLog(
       "ok",
